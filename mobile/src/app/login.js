@@ -32,9 +32,8 @@ export default function Login() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }} keyboardShouldPersistTaps="handled">
           <View style={{ alignItems: 'center', marginBottom: 28 }}>
-            <Image source={require('../../assets/logo.png')} style={{ width: 120, height: 120 }} resizeMode="contain" />
-            <Text style={{ fontSize: 24, fontWeight: '800', color: C.text, marginTop: 8 }}>Unizova</Text>
-            <Text style={{ fontSize: 14, color: C.text2, marginTop: 4 }}>Construction & Interior ERP</Text>
+            <Image source={require('../../assets/logo.png')} style={{ width: 240, height: 66 }} resizeMode="contain" />
+            <Text style={{ fontSize: 14, color: C.text2, marginTop: 12 }}>Construction & Interior ERP</Text>
           </View>
 
           <Field label="Email">

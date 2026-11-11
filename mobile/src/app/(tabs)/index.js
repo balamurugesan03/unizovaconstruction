@@ -73,7 +73,7 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 18, backgroundColor: C.dark }}>
-        <Text style={{ color: C.gold, fontSize: 13, fontWeight: '600' }}>Unizova</Text>
+        <Text style={{ color: C.brandSoft, fontSize: 13, fontWeight: '600' }}>Unizova</Text>
         <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 2 }}>{greeting()}, {user.name.split(' ')[0]} 👋</Text>
         <Text style={{ color: '#cbd5e1', fontSize: 13, marginTop: 2 }}>{isExternal ? 'Here is the latest on your projects.' : `${user.role}${user.designation ? ` · ${user.designation}` : ''}`}</Text>
       </View>

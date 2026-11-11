@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "scheme": "unizova",
     "orientation": "portrait",
-    "icon": "./assets/logo.png",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -19,7 +19,9 @@
       "package": "co.unizova.erp",
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
-        "foregroundImage": "./assets/logo.png"
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
         "CAMERA"
@@ -44,7 +46,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/logo.png",
-          "imageWidth": 180,
+          "imageWidth": 240,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }

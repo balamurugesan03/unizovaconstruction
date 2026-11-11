@@ -9,13 +9,22 @@ import { cn } from '../../lib/format';
 import CommandPalette from './CommandPalette';
 import InstallApp from '../InstallApp';
 
+/** Company logo & name (set per company in the Unizova Super Admin panel); falls back to the Unizova logo */
 function Logo() {
+  const { company } = useAuth();
+  if (!company?.logo) {
+    return (
+      <Link to="/" className="flex w-full items-center justify-center rounded-xl bg-white px-3 py-2.5 shadow-lg shadow-black/20">
+        <img src={`${import.meta.env.BASE_URL}unizova-logo.png`} alt="Unizova Technologies" className="h-10 w-auto object-contain" />
+      </Link>
+    );
+  }
   return (
-    <Link to="/" className="flex items-center gap-2.5">
-      <img src={`${import.meta.env.BASE_URL}logo-192.png`} alt="Unizova" className="size-14 shrink-0 mix-blend-lighten" />
-      <div className="leading-tight">
-        <div className="text-gold text-lg font-bold tracking-wide">Unizova</div>
-        <div className="text-[10px] font-medium tracking-[0.2em] text-brand-200/60 uppercase">Construction · Interiors</div>
+    <Link to="/" className="flex min-w-0 items-center gap-2.5">
+      <img src={company.logo} alt={company.name} className="size-12 shrink-0 rounded-xl bg-white object-contain p-1 shadow-lg shadow-black/20" />
+      <div className="min-w-0 leading-tight">
+        <div className="truncate text-lg font-bold tracking-wide text-white">{company.name}</div>
+        <div className="text-[10px] font-medium tracking-[0.2em] text-brand-200/80 uppercase">Construction · Interiors</div>
       </div>
     </Link>
   );
@@ -25,18 +34,18 @@ function Sidebar({ onNavigate }) {
   const { can, user } = useAuth();
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => can(i.module, 'menu')) })).filter((g) => g.items.length);
   return (
-    <div className="flex h-full flex-col bg-gradient-to-b from-neutral-950 via-[#0d0b07] to-neutral-950 border-r border-brand-900/40">
-      <div className="flex h-24 shrink-0 items-center border-b border-brand-400/10 px-5"><Logo /></div>
+    <div className="flex h-full flex-col bg-gradient-to-b from-brand-800 via-brand-900 to-brand-950 border-r border-brand-950">
+      <div className="flex h-24 shrink-0 items-center border-b border-white/10 px-5"><Logo /></div>
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pt-4 pb-6">
         {groups.map((g) => (
           <div key={g.group}>
-            <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-widest text-brand-300/50 uppercase">{g.group}</p>
+            <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-widest text-brand-200/70 uppercase">{g.group}</p>
             <div className="space-y-0.5">
               {g.items.map((i) => (
                 <NavLink key={i.to} to={i.to} end={i.end} onClick={onNavigate}
                   className={({ isActive }) => cn(
                     'group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition',
-                    isActive ? 'bg-gold text-neutral-950 font-semibold shadow-md shadow-brand-500/25' : 'text-neutral-400 hover:bg-brand-400/10 hover:text-brand-200',
+                    isActive ? 'bg-white text-brand-800 font-semibold shadow-md shadow-black/20' : 'text-brand-50/80 hover:bg-white/10 hover:text-white',
                   )}>
                   <i.icon className="size-4 shrink-0" />
                   <span className="truncate">{i.label}</span>
@@ -46,12 +55,12 @@ function Sidebar({ onNavigate }) {
           </div>
         ))}
       </nav>
-      <div className="border-t border-brand-400/10 p-3">
-        <div className="flex items-center gap-3 rounded-lg bg-brand-400/5 px-3 py-2.5 ring-1 ring-brand-400/10">
+      <div className="border-t border-white/10 p-3">
+        <div className="flex items-center gap-3 rounded-lg bg-white/10 px-3 py-2.5 ring-1 ring-white/15">
           <Avatar name={user?.name} className="size-8" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-white">{user?.name}</p>
-            <p className="truncate text-xs text-slate-400">{user?.role}</p>
+            <p className="truncate text-xs text-brand-200/80">{user?.role}</p>
           </div>
         </div>
       </div>

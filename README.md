@@ -15,6 +15,29 @@ npm run dev             # API on :5000, web app on http://localhost:5173
 
 Production (served under `/cms`): see **[DEPLOY.md](DEPLOY.md)** — live at https://www.unizova.co/cms/
 
+## Multi-company (SaaS) & Super Admin panel
+
+Unizova runs many client companies from one install. Every record carries a `tenant` (company) id and is
+filtered automatically for the logged-in user (`server/src/tenancy.js`), so a company only ever sees its own data.
+
+| Part | Where | Who |
+|---|---|---|
+| Company ERP | `client/` → `/` (prod `/cms/`) | Client company staff (login by email) |
+| Super Admin panel | `admin/` → `/admin/` (prod `/cms/admin/`, dev http://localhost:5174/admin/) | Unizova platform admins |
+| Platform API | `server/src/routes/platform.routes.js` → `/api/platform` | Super Admin panel |
+
+In the Super Admin panel:
+- **Companies:** create a company together with its first admin login (email + password), suspend/activate it, add admin logins, reset passwords, delete it with all its data.
+- **Branding:** company name, logo and theme colour. The company ERP sidebar, buttons and printed documents use them.
+- **Plans:** price per billing cycle (monthly/quarterly/half-yearly/yearly), one-time settlement price, max active users.
+- **Payments** (recorded manually after UPI/bank/cash): *Subscription* extends the expiry by plan cycle × count; *One-time* settlement gives a lifetime licence.
+- An expired or suspended company cannot log in, and open sessions are signed out with the reason.
+
+```bash
+npm run migrate                                            # one-time: single-company DB -> multi-company
+npm run platform-admin -- admin@unizova.co "Pass@123"     # create / reset a Super Admin panel login
+```
+
 Config lives in `server/.env` (copy from `server/.env.example`; **change `JWT_SECRET`**).
 
 

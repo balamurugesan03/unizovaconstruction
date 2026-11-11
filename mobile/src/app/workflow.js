@@ -25,7 +25,7 @@ export default function Workflow() {
             <Text style={{ fontSize: 20, fontWeight: '800', color: C.text }}>{s.count ?? '—'}</Text>
             <Ionicons name="chevron-forward" size={16} color={C.muted} />
           </Card>
-          {i < data.stages.length - 1 && <View style={{ alignItems: 'center', paddingVertical: 2 }}><Ionicons name="arrow-down" size={16} color={C.gold} /></View>}
+          {i < data.stages.length - 1 && <View style={{ alignItems: 'center', paddingVertical: 2 }}><Ionicons name="arrow-down" size={16} color={C.accent} /></View>}
         </View>
       ))}
       {data.leadStatus?.length > 0 && (

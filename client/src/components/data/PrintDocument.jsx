@@ -1,4 +1,5 @@
 import { useApi } from '../../lib/hooks';
+import { useAuth } from '../../context/AuthContext';
 import { Card, StatusBadge } from '../ui';
 import { fmtDate, money, number } from '../../lib/format';
 
@@ -8,13 +9,14 @@ import { fmtDate, money, number } from '../../lib/format';
  */
 export default function PrintDocument({ docTitle, code, status, meta = [], party, partyLabel = 'Bill To', columns, items, totals = [], footer, children }) {
   const { data: company } = useApi('/settings');
+  const { company: brand } = useAuth();
   return (
     <Card className="print-area mx-auto max-w-4xl p-6 sm:p-10">
       <div className="flex flex-col justify-between gap-6 border-b-2 border-brand-600 pb-6 sm:flex-row">
         <div className="flex gap-3">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-600">
-            <svg viewBox="0 0 32 32" className="size-7"><path d="M8 23V13l8-5 8 5v10h-5v-6h-6v6z" fill="#fff" /></svg>
-          </div>
+          {brand?.logo
+            ? <img src={brand.logo} alt={company?.companyName} className="size-14 shrink-0 object-contain" />
+            : <img src={`${import.meta.env.BASE_URL}logo-192.png`} alt="Unizova" className="size-14 shrink-0 object-contain" />}
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">{company?.companyName}</h2>
             <p className="text-xs text-slate-500">{company?.tagline}</p>

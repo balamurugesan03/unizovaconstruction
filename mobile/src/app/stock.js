@@ -45,7 +45,7 @@ export default function Stock() {
         <RefPicker label="Location" refDef={{ ...REF.project, nullLabel: 'Main Warehouse' }} value={location} onChange={(v) => setLocation(v)} placeholder="All locations" />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ color: C.text2 }}>Low stock only</Text>
-          <Switch value={lowOnly} onValueChange={setLowOnly} trackColor={{ true: C.gold, false: C.border }} thumbColor="#fff" />
+          <Switch value={lowOnly} onValueChange={setLowOnly} trackColor={{ true: C.accent, false: C.border }} thumbColor="#fff" />
         </View>
       </View>
 

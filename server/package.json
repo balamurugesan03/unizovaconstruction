@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "nodemon --watch src src/index.js",
     "start": "node src/index.js",
-    "reset": "node src/reset.js"
+    "reset": "node src/reset.js",
+    "migrate": "node src/migrate-tenancy.js",
+    "platform-admin": "node src/create-platform-admin.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

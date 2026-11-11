@@ -1,10 +1,13 @@
 import mongoose from 'mongoose';
+import { currentTenant } from '../tenancy.js'; // registers the tenant plugin before any model is compiled
 
-const counterSchema = new mongoose.Schema({ _id: String, seq: { type: Number, default: 0 } });
+// Counter ids are "<tenantId>:<prefix>" so every company numbers its documents from 0001
+const counterSchema = new mongoose.Schema({ _id: String, seq: { type: Number, default: 0 } }, { skipTenant: true });
 export const Counter = mongoose.models.Counter || mongoose.model('Counter', counterSchema);
 
 export async function nextCode(prefix) {
-  const c = await Counter.findByIdAndUpdate(prefix, { $inc: { seq: 1 } }, { new: true, upsert: true });
+  const t = currentTenant();
+  const c = await Counter.findByIdAndUpdate(t ? `${t}:${prefix}` : prefix, { $inc: { seq: 1 } }, { new: true, upsert: true });
   return `${prefix}-${String(c.seq).padStart(4, '0')}`;
 }
 

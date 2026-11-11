@@ -10,12 +10,14 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  // Shown when the company was suspended / its subscription expired during a session
+  const [error, setError] = useState(() => sessionStorage.getItem('logoutReason') || '');
 
   const submit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
+    sessionStorage.removeItem('logoutReason');
     try {
       await login(email, password);
     } catch (err) {
@@ -27,30 +29,33 @@ export default function Login() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative isolate hidden overflow-hidden bg-black lg:block">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_32%,rgba(224,178,53,.22),transparent_50%),radial-gradient(circle_at_85%_95%,rgba(166,124,18,.18),transparent_45%)]" />
-        <div className="absolute inset-0 opacity-[.05] [background-image:linear-gradient(#e0b235_1px,transparent_1px),linear-gradient(90deg,#e0b235_1px,transparent_1px)] [background-size:48px_48px]" />
+      <div className="relative isolate hidden overflow-hidden bg-gradient-to-br from-brand-700 via-brand-800 to-brand-950 lg:block">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_30%,rgba(255,255,255,.16),transparent_50%),radial-gradient(circle_at_85%_95%,rgba(74,222,128,.22),transparent_45%)]" />
+        <div className="absolute inset-0 opacity-[.05] [background-image:linear-gradient(#ffffff_1px,transparent_1px),linear-gradient(90deg,#ffffff_1px,transparent_1px)] [background-size:48px_48px]" />
         <div className="relative flex h-full flex-col items-center justify-between p-12 text-white">
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <img src={`${import.meta.env.BASE_URL}logo-512.png`} alt="Unizova" className="size-72 animate-pop mix-blend-lighten xl:size-80" />
-            <div className="bg-gold mt-2 h-px w-40 opacity-60" />
+            <div className="animate-pop rounded-3xl bg-white px-10 py-7 shadow-2xl shadow-black/30 ring-4 ring-white/20">
+              <img src={`${import.meta.env.BASE_URL}unizova-logo.png`} alt="Unizova Technologies" className="h-24 w-auto xl:h-28" />
+            </div>
+            <p className="mt-6 text-xs font-semibold tracking-[0.35em] text-brand-200 uppercase">Construction · Interiors ERP</p>
+            <div className="mt-6 h-px w-40 bg-white/40" />
             <h1 className="mt-8 max-w-lg text-3xl leading-tight font-bold tracking-tight xl:text-4xl">
-              Run every site, every rupee and every room — <span className="text-gold">from one place.</span>
+              Run every site, every rupee and every room — <span className="text-brand-300">from one place.</span>
             </h1>
-            <p className="mx-auto mt-4 max-w-md text-neutral-400">Construction & interior project management: leads to handover, BOQ to billing, stock to profit.</p>
-            <ul className="mt-8 grid grid-cols-2 gap-3 text-left text-sm text-neutral-300">
+            <p className="mx-auto mt-4 max-w-md text-brand-100/80">Construction & interior project management: leads to handover, BOQ to billing, stock to profit.</p>
+            <ul className="mt-8 grid grid-cols-2 gap-3 text-left text-sm text-white/90">
               {['Lead → Quotation → Project', 'Daily site reports & attendance', 'Measurement-based billing', 'Live profit / loss per project'].map((t) => (
-                <li key={t} className="flex items-center gap-2.5 rounded-lg border border-brand-400/15 bg-brand-400/5 px-3 py-2"><CheckCircle2 className="size-4 shrink-0 text-brand-400" />{t}</li>
+                <li key={t} className="flex items-center gap-2.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2"><CheckCircle2 className="size-4 shrink-0 text-brand-300" />{t}</li>
               ))}
             </ul>
           </div>
-          <p className="text-xs tracking-widest text-brand-200/40 uppercase">© {new Date().getFullYear()} Unizova</p>
+          <p className="text-xs tracking-widest text-brand-100/60 uppercase">© {new Date().getFullYear()} Unizova</p>
         </div>
       </div>
 
       <div className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm">
-          <div className="mb-8 flex justify-center lg:hidden"><img src={`${import.meta.env.BASE_URL}logo-192.png`} alt="Unizova" className="size-28 rounded-2xl shadow-xl shadow-brand-500/20" /></div>
+          <div className="mb-8 flex justify-center lg:hidden"><img src={`${import.meta.env.BASE_URL}unizova-logo.png`} alt="Unizova Technologies" className="h-16 w-auto" /></div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Welcome back</h2>
           <p className="mt-1 text-sm text-slate-500">Sign in to your workspace</p>
 

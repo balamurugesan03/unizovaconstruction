@@ -1,10 +1,8 @@
 import express from 'express';
-import multer from 'multer';
-import path from 'path';
-import crypto from 'crypto';
 import { crud } from '../utils/crud.js';
-import { protect, signToken, guard, allowRoles } from '../middleware/auth.js';
-import { User, Setting } from '../models/index.js';
+import { protect, signToken, guard, allowRoles, tenantBlock } from '../middleware/auth.js';
+import { User, Setting, Tenant } from '../models/index.js';
+import { upload, uploadedFiles } from '../utils/upload.js';
 import { ApiError } from '../utils/helpers.js';
 import { ROLES, accessFor } from '../config/permissions.js';
 
@@ -17,6 +15,8 @@ router.post('/auth/login', async (req, res) => {
   const user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('+password');
   if (!user || !(await user.matchPassword(password))) throw new ApiError(401, 'Invalid email or password');
   if (!user.active) throw new ApiError(403, 'Your account is disabled. Contact the administrator.');
+  const blocked = tenantBlock(user.tenant && (await Tenant.findById(user.tenant)));
+  if (blocked) throw new ApiError(403, blocked);
   user.lastLogin = new Date();
   await user.save();
   res.json({ token: signToken(user), user: user.toJSON() });
@@ -24,7 +24,14 @@ router.post('/auth/login', async (req, res) => {
 
 router.use(protect);
 
-router.get('/auth/me', (req, res) => res.json({ user: req.user, access: accessFor(req.user.role), roles: ROLES }));
+/** Branding & licence of the logged-in company (set by the Unizova platform admin). */
+const companyInfo = (t) => ({
+  id: t._id, code: t.code, name: t.name, logo: t.logo, themeColor: t.themeColor,
+  licenseType: t.licenseType, expiresAt: t.expiresAt, maxUsers: t.maxUsers,
+});
+
+router.get('/auth/me', (req, res) => res.json({ user: req.user, access: accessFor(req.user.role), roles: ROLES, company: companyInfo(req.tenant) }));
+router.get('/company', (req, res) => res.json(companyInfo(req.tenant)));
 
 router.put('/auth/me', async (req, res) => {
   const { name, phone, designation } = req.body;
@@ -51,6 +58,14 @@ router.get('/users/lookup', async (req, res) => {
   res.json({ items: await User.find(filter).select('name role email').sort('name').lean() });
 });
 
+// Plan user limit (0 = unlimited): counts active logins of this company
+async function checkUserLimit(req) {
+  const max = req.tenant?.maxUsers || 0;
+  if (max && (await User.countDocuments({ active: true })) >= max) {
+    throw new ApiError(403, `Your plan allows ${max} active users. Contact Unizova to upgrade.`);
+  }
+}
+
 router.use(
   '/users',
   guard('users'),
@@ -59,7 +74,8 @@ router.use(
     search: ['name', 'email', 'phone', 'role'],
     filters: ['role', 'active'],
     sort: 'name',
-    sanitize: (body, req) => {
+    sanitize: async (body, req, isNew) => {
+      if (isNew && body.active !== false) await checkUserLimit(req);
       if (!body.password) delete body.password;
       if (body.role === 'Super Admin' && req.user.role !== 'Super Admin') throw new ApiError(403, 'Only a Super Admin can assign that role');
       for (const k of ['client', 'subcontractor', 'worker']) if (body[k] === '') body[k] = null;
@@ -77,26 +93,13 @@ router.get('/settings', async (_req, res) => {
   res.json((await Setting.findOne({ key: 'company' })) || (await Setting.create({ key: 'company' })));
 });
 router.put('/settings', allowRoles(), async (req, res) => {
-  const { _id, key, ...rest } = req.body;
+  const { _id, key, tenant, ...rest } = req.body;
   res.json(await Setting.findOneAndUpdate({ key: 'company' }, rest, { new: true, upsert: true }));
 });
 
 /* ---------------- File uploads ---------------- */
-const storage = multer.diskStorage({
-  destination: 'uploads',
-  filename: (_req, file, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${path.extname(file.originalname).toLowerCase()}`),
-});
-const ALLOWED = /^(image\/|video\/|application\/pdf|application\/(msword|vnd\.)|text\/plain|application\/zip|application\/octet-stream)/;
-const upload = multer({
-  storage,
-  limits: { fileSize: 20 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => cb(ALLOWED.test(file.mimetype) ? null : new ApiError(400, `File type not allowed: ${file.mimetype}`), ALLOWED.test(file.mimetype)),
-});
-
 router.post('/uploads', upload.array('files', 10), (req, res) => {
-  res.status(201).json({
-    files: (req.files || []).map((f) => ({ url: `${process.env.BASE_PATH || ''}/uploads/${f.filename}`, name: f.originalname, mimeType: f.mimetype, size: f.size })),
-  });
+  res.status(201).json({ files: uploadedFiles(req) });
 });
 
 export default router;

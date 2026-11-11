@@ -1,19 +1,58 @@
 import jwt from 'jsonwebtoken';
-import { User } from '../models/index.js';
+import { User, Tenant, PlatformAdmin } from '../models/index.js';
 import { hasPermission } from '../config/permissions.js';
+import { runAsTenant } from '../tenancy.js';
+
+const secret = () => process.env.JWT_SECRET;
+const bearer = (req) => {
+  const header = req.headers.authorization || '';
+  return header.startsWith('Bearer ') ? header.slice(7) : null;
+};
 
 export const signToken = (user) =>
-  jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES || '12h' });
+  jwt.sign({ id: user._id, role: user.role, scope: 'tenant' }, secret(), { expiresIn: process.env.JWT_EXPIRES || '12h' });
 
+export const signPlatformToken = (admin) => jwt.sign({ id: admin._id, scope: 'platform' }, secret(), { expiresIn: process.env.JWT_EXPIRES || '12h' });
+
+/** Company blocked (suspended / expired)? Responds 403 with code TENANT_BLOCKED, which logs the user out. */
+export function tenantBlock(tenant) {
+  if (!tenant) return 'Your login is not linked to any company. Contact Unizova support.';
+  return tenant.blockReason();
+}
+
+/** Logged-in company user. Runs the rest of the request inside that company's data scope. */
 export async function protect(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  const token = bearer(req);
+  if (!token) return res.status(401).json({ message: 'Not authenticated' });
+  let payload;
+  try {
+    payload = jwt.verify(token, secret());
+  } catch {
+    return res.status(401).json({ message: 'Session expired, please login again' });
+  }
+  if (payload.scope === 'platform') return res.status(401).json({ message: 'Use the company login for this app' });
+
+  const user = await User.findById(payload.id);
+  if (!user || !user.active) return res.status(401).json({ message: 'Account disabled or not found' });
+  const tenant = user.tenant && (await Tenant.findById(user.tenant));
+  const blocked = tenantBlock(tenant);
+  if (blocked) return res.status(403).json({ message: blocked, code: 'TENANT_BLOCKED' });
+
+  req.user = user;
+  req.tenant = tenant;
+  runAsTenant(tenant._id, next);
+}
+
+/** Logged-in Unizova platform admin (Super Admin panel). */
+export async function protectPlatform(req, res, next) {
+  const token = bearer(req);
   if (!token) return res.status(401).json({ message: 'Not authenticated' });
   try {
-    const { id } = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(id);
-    if (!user || !user.active) return res.status(401).json({ message: 'Account disabled or not found' });
-    req.user = user;
+    const payload = jwt.verify(token, secret());
+    if (payload.scope !== 'platform') return res.status(401).json({ message: 'Not a platform admin session' });
+    const admin = await PlatformAdmin.findById(payload.id);
+    if (!admin || !admin.active) return res.status(401).json({ message: 'Account disabled or not found' });
+    req.admin = admin;
     next();
   } catch {
     return res.status(401).json({ message: 'Session expired, please login again' });

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import { applyTheme } from '../lib/brand';
 
 const AuthContext = createContext(null);
 
@@ -11,22 +12,25 @@ const EXTERNAL = ['Client', 'Contractor', 'Worker'];
 
 export function AuthProvider({ children }) {
   const qc = useQueryClient();
-  const [state, setState] = useState({ user: null, access: {}, loading: !!sessionStorage.getItem('token') });
+  const [state, setState] = useState({ user: null, access: {}, company: null, loading: !!sessionStorage.getItem('token') });
 
   const loadMe = useCallback(async () => {
     try {
       const { data } = await api.get('/auth/me');
-      setState({ user: data.user, access: data.access || {}, loading: false });
+      applyTheme(data.company?.themeColor);
+      setState({ user: data.user, access: data.access || {}, company: data.company || null, loading: false });
     } catch {
       sessionStorage.removeItem('token');
-      setState({ user: null, access: {}, loading: false });
+      applyTheme(null);
+      setState({ user: null, access: {}, company: null, loading: false });
     }
   }, []);
 
   useEffect(() => {
     if (sessionStorage.getItem('token')) loadMe();
     const onLogout = () => {
-      setState({ user: null, access: {}, loading: false });
+      applyTheme(null);
+      setState({ user: null, access: {}, company: null, loading: false });
       qc.clear();
     };
     window.addEventListener('auth:logout', onLogout);
@@ -44,7 +48,8 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     sessionStorage.removeItem('token');
-    setState({ user: null, access: {}, loading: false });
+    applyTheme(null);
+    setState({ user: null, access: {}, company: null, loading: false });
     qc.clear();
   }, [qc]);
 

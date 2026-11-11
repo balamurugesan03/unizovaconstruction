@@ -36,12 +36,20 @@ nano server/.env                                                             # s
 
 npm --prefix server ci --omit=dev
 npm --prefix client ci && npm --prefix client run build
+npm --prefix admin ci && npm --prefix admin run build          # Super Admin panel -> /cms/admin/
 
 pm2 start ecosystem.config.cjs && pm2 save && pm2 startup     # auto-start on reboot
 curl http://127.0.0.1:5055/cms/api/health                     # -> {"ok":true,"db":true}
 ```
 
-The first Super Admin must exist in the database. If you copied an old database that has demo data, clear it
+Multi-company setup (run once, then on every deploy — `deploy.sh` does it; safe to re-run):
+```bash
+npm --prefix server run migrate                                  # links existing data to the first company (UZ-0001)
+npm --prefix server run platform-admin -- you@unizova.co "StrongPass" "Your Name"   # Super Admin panel login
+```
+Then open **https://www.unizova.co/cms/admin/** to create client companies, their logins, plans and payments.
+
+The first company Super Admin must exist in the database. If you copied an old database that has demo data, clear it
 (keeps Super Admin logins only, then change that password in the app):
 ```bash
 cd server && NODE_ENV=production node src/reset.js --force

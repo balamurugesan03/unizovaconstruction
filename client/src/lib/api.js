@@ -12,8 +12,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401 && !err.config.url.includes('/auth/login')) {
+    const blocked = err.response?.data?.code === 'TENANT_BLOCKED'; // company suspended / subscription expired
+    if ((err.response?.status === 401 || blocked) && !err.config.url.includes('/auth/login')) {
       sessionStorage.removeItem('token');
+      if (blocked) sessionStorage.setItem('logoutReason', err.response.data.message);
       window.dispatchEvent(new Event('auth:logout'));
     }
     return Promise.reject(err);

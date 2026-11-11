@@ -6,6 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import mongoose from 'mongoose';
 
+import platformRoutes from './routes/platform.routes.js';
 import coreRoutes from './routes/core.routes.js';
 import salesRoutes from './routes/sales.routes.js';
 import projectRoutes from './routes/projects.routes.js';
@@ -40,8 +41,24 @@ app.use(`${BASE}/uploads`, express.static(path.resolve('uploads'), { maxAge: '7d
 
 app.get(`${BASE}/api/health`, (_req, res) => res.json({ ok: true, db: mongoose.connection.readyState === 1 }));
 
+// Unizova Super Admin panel API (platform level, not tenant-scoped). Must come before coreRoutes.
+app.use(`${BASE}/api/platform`, platformRoutes);
+
 // coreRoutes registers /auth/login (public) and then applies `protect` to everything after it
 app.use(`${BASE}/api`, coreRoutes, salesRoutes, projectRoutes, inventoryRoutes, workforceRoutes, financeRoutes, crmRoutes, hrRoutes, dashboardRoutes, reportRoutes, notificationRoutes);
+
+// Serve the built Super Admin panel (admin/dist) at /admin with SPA fallback
+const adminDist = path.resolve('../admin/dist');
+if (fs.existsSync(adminDist)) {
+  const ADMIN = `${BASE}/admin`;
+  app.get(ADMIN, (req, res, next) => (req.originalUrl.split('?')[0] === ADMIN ? res.redirect(301, `${ADMIN}/`) : next()));
+  app.use(ADMIN, express.static(adminDist, { index: false, maxAge: '30d', setHeaders: (res, file) => /\.html$/.test(file) && res.setHeader('Cache-Control', 'no-cache') }));
+  app.use(ADMIN, (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(adminDist, 'index.html'));
+  });
+}
 
 // Serve the built React app (client/dist) with SPA fallback
 const clientDist = path.resolve('../client/dist');

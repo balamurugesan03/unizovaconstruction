@@ -16,7 +16,7 @@ const queryClient = new QueryClient({
 function Splash() {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' }}>
-      <Image source={require('../../assets/logo.png')} style={{ width: 140, height: 140 }} resizeMode="contain" />
+      <Image source={require('../../assets/logo.png')} style={{ width: 240, height: 66 }} resizeMode="contain" />
     </View>
   );
 }

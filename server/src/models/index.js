@@ -13,7 +13,7 @@ export * from './hr.js';
 /* Single-document company settings (letterhead for quotations / invoices) */
 const settingSchema = new mongoose.Schema(
   {
-    key: { type: String, default: 'company', unique: true },
+    key: { type: String, default: 'company' },
     companyName: { type: String, default: 'Unizova' },
     tagline: { type: String, default: 'Design · Build · Deliver' },
     address: { type: String, default: '' },
@@ -25,4 +25,7 @@ const settingSchema = new mongoose.Schema(
   },
   opts,
 );
+settingSchema.index({ tenant: 1, key: 1 }, { unique: true });
 export const Setting = mongoose.model('Setting', settingSchema);
+
+export * from './platform.js';

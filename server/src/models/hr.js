@@ -146,7 +146,7 @@ const payLineSchema = new mongoose.Schema({
 
 const payrollSchema = new mongoose.Schema(
   {
-    month: { type: String, required: true, unique: true, match: [/^\d{4}-\d{2}$/, 'Month must be YYYY-MM'] },
+    month: { type: String, required: true, match: [/^\d{4}-\d{2}$/, 'Month must be YYYY-MM'] },
     lines: [payLineSchema],
     gross: Number,
     deductions: Number,
@@ -174,4 +174,5 @@ payrollSchema.pre('save', function () {
   this.net = round2(gross - ded);
 });
 autoCode(payrollSchema, 'PR');
+payrollSchema.index({ tenant: 1, month: 1 }, { unique: true });
 export const Payroll = mongoose.model('Payroll', payrollSchema);

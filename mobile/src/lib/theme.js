@@ -1,9 +1,9 @@
 export const C = {
-  brand: '#a67c12',
-  brandDark: '#856010',
-  brandLight: '#fdf9ec',
-  brandSoft: '#faf0cc',
-  gold: '#c99a1e',
+  brand: '#16a34a',
+  brandDark: '#166534',
+  brandLight: '#f0fdf4',
+  brandSoft: '#dcfce7',
+  accent: '#22c55e',
   bg: '#f5f6f8',
   card: '#ffffff',
   text: '#0f172a',
@@ -14,7 +14,7 @@ export const C = {
   danger: '#dc2626',
   success: '#059669',
   warning: '#d97706',
-  dark: '#14110a',
+  dark: '#14532d',
 };
 
 /** Badge colours, same tones as the web app */
@@ -27,5 +27,5 @@ export const TONES = {
   green: { bg: '#d1fae5', fg: '#047857' },
   amber: { bg: '#fef3c7', fg: '#b45309' },
   red: { bg: '#fee2e2', fg: '#b91c1c' },
-  brand: { bg: '#faf0cc', fg: '#856010' },
+  brand: { bg: '#dcfce7', fg: '#166534' },
 };

@@ -183,7 +183,7 @@ export function Control({ field, value, onChange, values, initial }) {
             <Text style={{ fontSize: 14, fontWeight: '600', color: C.text2 }}>{field.label}</Text>
             {field.checkboxLabel ? <Text style={{ fontSize: 13, color: C.muted }}>{field.checkboxLabel}</Text> : null}
           </View>
-          <Switch value={!!value} onValueChange={onChange} trackColor={{ true: C.gold, false: C.border }} thumbColor="#fff" disabled={disabled} />
+          <Switch value={!!value} onValueChange={onChange} trackColor={{ true: C.accent, false: C.border }} thumbColor="#fff" disabled={disabled} />
         </Row>
       );
     case 'date':
@@ -568,7 +568,7 @@ const st = StyleSheet.create({
   optText: { fontSize: 15, color: C.text },
   thumb: { width: 76, height: 76, borderRadius: 10, overflow: 'hidden' },
   thumbX: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(15,23,42,0.7)', borderRadius: 10, padding: 2 },
-  addThumb: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.gold, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brandLight },
+  addThumb: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.accent, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brandLight },
   itemCard: { borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10, marginBottom: 10, backgroundColor: '#fcfcfd' },
   itemLabel: { fontSize: 11, color: C.text2, marginBottom: 4 },
 });

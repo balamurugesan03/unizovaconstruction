@@ -2,7 +2,7 @@
    - API calls (/api) and uploads are never cached: data is always live.
    - Hashed build files (/assets/*) are cached after first load (their names change on every deploy).
    - Pages are fetched from the network first; the cached app shell is used only when offline. */
-const CACHE = 'unizova-erp-v1';
+const CACHE = 'unizova-erp-v3';
 const scope = new URL(self.registration.scope).pathname; // e.g. /
 
 self.addEventListener('install', (e) => {

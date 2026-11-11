@@ -1,10 +1,12 @@
-/* Create the Super Admin login, or reset its password if that email already exists.
-   Run: node src/create-admin.js <email> <password> ["Full Name"] */
+/* Create a company Super Admin login, or reset its password if that email already exists.
+   Run: node src/create-admin.js <email> <password> ["Full Name"] [COMPANY-CODE]
+   (company code e.g. UZ-0001; may be left out when there is only one company).
+   New companies are normally created from the Super Admin panel (/admin). */
 import 'dotenv/config';
 import mongoose from 'mongoose';
-import { User } from './models/index.js';
+import { User, Tenant } from './models/index.js';
 
-const [email, password, name = 'Super Admin'] = process.argv.slice(2);
+const [email, password, name = 'Super Admin', companyCode] = process.argv.slice(2);
 
 async function run() {
   if (!email || !password) {
@@ -25,7 +27,12 @@ async function run() {
     await user.save();
     console.log(`✔ Password reset for ${user.email} (Super Admin)`);
   } else {
-    user = await User.create({ name, email, password, role: 'Super Admin', designation: 'Managing Director' });
+    const companies = companyCode ? await Tenant.find({ code: companyCode.toUpperCase() }) : await Tenant.find().limit(2);
+    if (companies.length !== 1) {
+      console.error(companyCode ? `✖ Company ${companyCode} not found` : '✖ Pass the company code (e.g. UZ-0001) as the 4th argument');
+      process.exit(1);
+    }
+    user = await User.create({ tenant: companies[0]._id, name, email, password, role: 'Super Admin', designation: 'Managing Director' });
     console.log(`✔ Super Admin created: ${user.email}`);
   }
   await mongoose.disconnect();
