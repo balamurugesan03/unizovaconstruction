@@ -49,7 +49,7 @@ export default function Login() {
           </Field>
           {error ? <Text style={{ color: C.danger, marginBottom: 12 }}>{error}</Text> : null}
           <Button title="Sign in" onPress={submit} loading={busy} />
-          <Text style={{ textAlign: 'center', color: C.muted, fontSize: 12, marginTop: 24 }}>Use the same login as www.unizova.co/cms</Text>
+          <Text style={{ textAlign: 'center', color: C.muted, fontSize: 12, marginTop: 24 }}>Use the same login as unizova.com/construction</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

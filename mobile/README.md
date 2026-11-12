@@ -1,7 +1,7 @@
 # Unizova — Mobile App (React Native / Expo)
 
 Android & iOS app for the Unizova ERP. It talks to the same server as the web app
-(`https://www.unizova.co/cms/api`) and uses the same logins, roles and permissions.
+(`https://unizova.com/construction/api`) and uses the same logins, roles and permissions.
 
 ## What's in it
 

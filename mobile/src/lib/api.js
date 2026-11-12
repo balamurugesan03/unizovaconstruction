@@ -3,9 +3,9 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-/** API base, e.g. https://www.unizova.co/cms/api (set in app.json → expo.extra.apiUrl) */
-export const API_URL = (Constants.expoConfig?.extra?.apiUrl || 'https://www.unizova.co/cms/api').replace(/\/+$/, '');
-/** Origin of the server, used to turn "/cms/uploads/x.jpg" into a full URL */
+/** API base, e.g. https://unizova.com/construction/api (set in app.json → expo.extra.apiUrl) */
+export const API_URL = (Constants.expoConfig?.extra?.apiUrl || 'https://unizova.com/construction/api').replace(/\/+$/, '');
+/** Origin of the server, used to turn "/construction/uploads/x.jpg" into a full URL */
 export const ORIGIN = API_URL.replace(/^(https?:\/\/[^/]+).*$/, '$1');
 export const fileUrl = (u) => (!u ? '' : /^https?:\/\//.test(u) ? u : `${ORIGIN}${u.startsWith('/') ? '' : '/'}${u}`);
 

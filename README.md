@@ -13,7 +13,7 @@ npm run dev             # API on :5000, web app on http://localhost:5173
 ```
 
 
-Production (served under `/cms`): see **[DEPLOY.md](DEPLOY.md)** — live at https://www.unizova.co/cms/
+Production (served under `/construction`): see **[DEPLOY.md](DEPLOY.md)** — live at https://unizova.com/construction/
 
 ## Multi-company (SaaS) & Super Admin panel
 
@@ -22,8 +22,8 @@ filtered automatically for the logged-in user (`server/src/tenancy.js`), so a co
 
 | Part | Where | Who |
 |---|---|---|
-| Company ERP | `client/` → `/` (prod `/cms/`) | Client company staff (login by email) |
-| Super Admin panel | `admin/` → `/admin/` (prod `/cms/admin/`, dev http://localhost:5174/admin/) | Unizova platform admins |
+| Company ERP | `client/` → `/` (prod `/construction/`) | Client company staff (login by email) |
+| Super Admin panel | `admin/` → `/admin/` (prod `/construction/admin/`, dev http://localhost:5174/admin/) | Unizova platform admins |
 | Platform API | `server/src/routes/platform.routes.js` → `/api/platform` | Super Admin panel |
 
 In the Super Admin panel:
@@ -35,7 +35,7 @@ In the Super Admin panel:
 
 ```bash
 npm run migrate                                            # one-time: single-company DB -> multi-company
-npm run platform-admin -- admin@unizova.co "Pass@123"     # create / reset a Super Admin panel login
+npm run platform-admin -- admin@unizova.com "Pass@123"     # create / reset a Super Admin panel login
 ```
 
 Config lives in `server/.env` (copy from `server/.env.example`; **change `JWT_SECRET`**).
