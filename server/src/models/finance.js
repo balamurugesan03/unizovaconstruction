@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { autoCode, opts, ref } from './plugins.js';
-import { round2 } from '../utils/helpers.js';
+import { autoCode, approvable, master, opts, ref } from './plugins.js';
+import { ApiError, round2 } from '../utils/helpers.js';
 import {
-  BILL_TYPES, BILL_STATUS, PAYMENT_CATEGORIES, PAYMENT_MODES, EXPENSE_CATEGORIES, INCOME_CATEGORIES, UNITS,
+  BILL_TYPES, BILL_KINDS, BILL_STATUS, PAYMENT_CATEGORIES, PAYMENT_MODES, INCOME_CATEGORIES,
 } from '../config/constants.js';
 
 /* ---------------- Bill (client invoice / purchase invoice / contractor bill) ---------------- */
@@ -16,13 +16,18 @@ const billSchema = new mongoose.Schema(
     purchaseOrder: ref('PurchaseOrder'),
     workOrder: ref('WorkOrder'),
     measurement: ref('Measurement'),
-    partyInvoiceNo: String,
+    kind: { type: String, enum: BILL_KINDS, default: 'Tax Invoice' },
+    milestone: ref('Milestone'),
+    retentionOf: ref('Bill'), // on a Retention Release bill: the bill the money was held back from
+    retentionBill: ref('Bill'), // on the original bill: the release bill, once raised
+    convertedTo: ref('Bill'), // proforma -> tax invoice
+    partyInvoiceNo: { type: String, trim: true },
     billDate: { type: Date, default: Date.now },
     dueDate: Date,
     items: [
       {
         description: { type: String, required: true },
-        unit: { type: String, enum: UNITS, default: 'LS' },
+        unit: master('LS'),
         quantity: { type: Number, default: 1 },
         rate: { type: Number, default: 0 },
         amount: Number,
@@ -34,6 +39,9 @@ const billSchema = new mongoose.Schema(
     retentionPercent: { type: Number, default: 0 },
     retentionAmount: Number,
     total: Number,
+    tdsPercent: { type: Number, default: 0, min: 0, max: 100 },
+    tdsAmount: { type: Number, default: 0 }, // deducted at payment: lowers the balance, not the bill value
+    adjustedAmount: { type: Number, default: 0 }, // credit / debit notes
     paidAmount: { type: Number, default: 0 },
     balance: Number,
     status: { type: String, enum: BILL_STATUS, default: 'Issued' },
@@ -51,18 +59,28 @@ billSchema.methods.recalc = function () {
   this.gstAmount = round2((this.subtotal * Number(this.gstPercent || 0)) / 100);
   this.retentionAmount = round2((this.subtotal * Number(this.retentionPercent || 0)) / 100);
   this.total = round2(this.subtotal + this.gstAmount - this.retentionAmount);
-  this.balance = round2(this.total - (this.paidAmount || 0));
+  this.tdsAmount = round2((this.subtotal * Number(this.tdsPercent || 0)) / 100);
+  this.balance = round2(this.total - this.tdsAmount - (this.adjustedAmount || 0) - (this.paidAmount || 0));
   if (!['Draft', 'Cancelled'].includes(this.status)) {
-    if (this.paidAmount <= 0) this.status = 'Issued';
-    else if (this.balance <= 0.5) this.status = 'Paid';
+    if (this.balance <= 0.5 && (this.paidAmount > 0 || this.adjustedAmount > 0)) this.status = 'Paid';
+    else if (this.paidAmount <= 0) this.status = 'Issued';
     else this.status = 'Partially Paid';
   }
 };
-billSchema.pre('save', function () {
+billSchema.pre('save', async function () {
   this.recalc();
+  // The same supplier / contractor invoice must not be entered twice
+  if (this.partyInvoiceNo && this.billType !== 'Client' && (this.isNew || this.isModified('partyInvoiceNo')) && this.status !== 'Cancelled') {
+    const same = await mongoose.model('Bill').findOne({
+      _id: { $ne: this._id }, billType: this.billType, vendor: this.vendor || null, subcontractor: this.subcontractor || null,
+      partyInvoiceNo: this.partyInvoiceNo, status: { $ne: 'Cancelled' }, ...(this.tenant && { tenant: this.tenant }),
+    }).select('code').lean();
+    if (same) throw new ApiError(409, `Invoice no. ${this.partyInvoiceNo} is already entered as ${same.code}`);
+  }
 });
 const BILL_PREFIX = { Client: 'INV', Vendor: 'PB', Contractor: 'CB' };
-autoCode(billSchema, (doc) => BILL_PREFIX[doc.billType] || 'BILL');
+autoCode(billSchema, (doc) => (doc.kind === 'Proforma' ? 'PI' : BILL_PREFIX[doc.billType] || 'BILL'));
+approvable(billSchema);
 export const Bill = mongoose.model('Bill', billSchema);
 
 /* ---------------- Payment ---------------- */
@@ -77,7 +95,10 @@ const paymentSchema = new mongoose.Schema(
     subcontractor: ref('Subcontractor'),
     worker: ref('Worker'),
     employee: ref('Employee'),
-    amount: { type: Number, required: true, min: 0.01 },
+    workOrder: ref('WorkOrder'), // contractor advances
+    account: ref('Account'), // cash / bank account used; blank = default for the mode
+    advanceAdjusted: { type: Number, default: 0, min: 0 }, // labour advance recovered from this wage payment
+    amount: { type: Number, required: true, min: 0, validate: [function (v) { return v > 0 || this.advanceAdjusted > 0; }, 'Amount must be more than zero'] },
     date: { type: Date, default: Date.now },
     mode: { type: String, enum: PAYMENT_MODES, default: 'Bank Transfer' },
     reference: String,
@@ -109,6 +130,8 @@ export async function syncBillPaid(billId) {
     { $group: { _id: null, sum: { $sum: '$amount' } } },
   ]);
   bill.paidAmount = round2(agg?.sum || 0);
+  const notes = await mongoose.model('Note').find({ bill: bill._id, status: 'Issued' });
+  bill.adjustedAmount = round2(notes.reduce((s, n) => s + (n.reducesBill() ? n.total : -n.total), 0));
   await bill.save();
 }
 paymentSchema.post('save', (doc) => syncBillPaid(doc.bill));
@@ -120,7 +143,8 @@ export const Payment = mongoose.model('Payment', paymentSchema);
 const expenseSchema = new mongoose.Schema(
   {
     project: ref('Project'),
-    category: { type: String, enum: EXPENSE_CATEGORIES, default: 'Site Expense' },
+    site: ref('Site'),
+    category: master('Site Expense'),
     description: { type: String, required: true },
     amount: { type: Number, required: true, min: 0 },
     date: { type: Date, default: Date.now },
@@ -128,8 +152,17 @@ const expenseSchema = new mongoose.Schema(
     mode: { type: String, enum: PAYMENT_MODES, default: 'Cash' },
     receipt: String,
     recordedBy: ref('User'),
+    account: ref('Account'),
+    // Expenses recorded before approvals existed have no status and count as approved
+    approvalStatus: { type: String, enum: ['Pending', 'Approved', 'Rejected'] },
+    reimbursable: { type: Boolean, default: false }, // paid from an employee's own pocket
+    employee: ref('Employee'),
+    reimbursedAt: Date,
+    reimburseMode: { type: String, enum: PAYMENT_MODES },
+    equipmentLog: ref('EquipmentLog'),
   },
   opts,
 );
+approvable(expenseSchema, ['amount', 'category', 'project']);
 autoCode(expenseSchema, 'EXP');
 export const Expense = mongoose.model('Expense', expenseSchema);

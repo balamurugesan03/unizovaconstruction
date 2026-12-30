@@ -1,16 +1,17 @@
 import mongoose from 'mongoose';
-import { autoCode, opts, ref } from './plugins.js';
+import { autoCode, approvable, master, opts, ref } from './plugins.js';
 import { round2 } from '../utils/helpers.js';
 import {
-  MATERIAL_CATEGORIES, UNITS, STOCK_TXN_TYPES, MR_STATUS, RFQ_STATUS, PO_STATUS,
+  STOCK_TXN_TYPES, MR_STATUS, RFQ_STATUS, PO_STATUS,
 } from '../config/constants.js';
 
 /* ---------------- Material Master ---------------- */
 const materialSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    category: { type: String, enum: MATERIAL_CATEGORIES, default: 'Other' },
-    unit: { type: String, enum: UNITS, default: 'Nos' },
+    category: master('Other'),
+    unit: master('Nos'),
+    suppliers: [ref('Vendor')],
     rate: { type: Number, default: 0 },
     minStock: { type: Number, default: 0 },
     brand: String,
@@ -40,6 +41,10 @@ const stockTxnSchema = new mongoose.Schema(
     fromProject: ref('Project', { default: null }),
     toProject: ref('Project', { default: null }),
     purchaseOrder: ref('PurchaseOrder'),
+    batchNo: String,
+    expiryDate: Date,
+    dailyReport: ref('DailyReport'),
+    stockCheck: ref('StockCheck'),
     remarks: String,
     createdBy: ref('User'),
   },
@@ -65,6 +70,7 @@ const materialRequestSchema = new mongoose.Schema(
   opts,
 );
 autoCode(materialRequestSchema, 'MR');
+approvable(materialRequestSchema);
 export const MaterialRequest = mongoose.model('MaterialRequest', materialRequestSchema);
 
 /* ---------------- Vendor ---------------- */
@@ -110,6 +116,7 @@ const poItemSchema = new mongoose.Schema({
   rate: { type: Number, default: 0 },
   amount: Number,
   receivedQty: { type: Number, default: 0 },
+  returnedQty: { type: Number, default: 0 },
 });
 
 const purchaseOrderSchema = new mongoose.Schema(
@@ -125,11 +132,14 @@ const purchaseOrderSchema = new mongoose.Schema(
     gstPercent: { type: Number, default: 18 },
     gstAmount: Number,
     total: Number,
+    returnedAmount: { type: Number, default: 0 }, // value of goods sent back, incl. GST
     status: { type: String, enum: PO_STATUS, default: 'Draft' },
     notes: String,
+    createdBy: ref('User'),
   },
   opts,
 );
+approvable(purchaseOrderSchema, ['subtotal', 'vendor']);
 purchaseOrderSchema.pre('save', function () {
   let sub = 0;
   for (const it of this.items) {
@@ -139,6 +149,7 @@ purchaseOrderSchema.pre('save', function () {
   this.subtotal = round2(sub);
   this.gstAmount = round2((this.subtotal * Number(this.gstPercent || 0)) / 100);
   this.total = round2(this.subtotal + this.gstAmount);
+  this.returnedAmount = round2(this.items.reduce((s, i) => s + (i.returnedQty || 0) * i.rate, 0) * (1 + Number(this.gstPercent || 0) / 100));
 });
 autoCode(purchaseOrderSchema, 'PO');
 export const PurchaseOrder = mongoose.model('PurchaseOrder', purchaseOrderSchema);

@@ -7,6 +7,9 @@ import {
 } from '../models/index.js';
 import { ApiError, oid, round2, startOfDay } from '../utils/helpers.js';
 
+import { EXTRA_REPORTS } from '../services/reports.js';
+import { hasPermission } from '../config/permissions.js';
+
 const router = express.Router();
 
 const col = (key, label, type = 'text') => ({ key, label, type });
@@ -26,6 +29,9 @@ function dateRange(q, field) {
 
 const projectsFor = (q) => Project.find(q.project ? { _id: q.project } : q.status ? { status: q.status } : {})
   .populate('client', 'name').populate('manager', 'name').sort('code').lean();
+
+/** Bill value after credit / debit notes. */
+const NET = { $subtract: ['$total', { $ifNull: ['$adjustedAmount', 0] }] };
 
 const REPORTS = {
   'project-progress': {
@@ -152,7 +158,7 @@ const REPORTS = {
       const [vendors, pos, bills] = await Promise.all([
         Vendor.find().sort('name').lean(),
         PurchaseOrder.aggregate([{ $match: { status: { $nin: ['Draft', 'Cancelled'] } } }, { $group: { _id: '$vendor', sum: { $sum: '$total' } } }]),
-        Bill.aggregate([{ $match: { billType: 'Vendor', status: { $nin: ['Draft', 'Cancelled'] } } }, { $group: { _id: '$vendor', billed: { $sum: '$total' }, paid: { $sum: '$paidAmount' }, overdue: { $sum: { $cond: [{ $and: [{ $gt: ['$balance', 0] }, { $lt: ['$dueDate', new Date()] }] }, '$balance', 0] } } } }]),
+        Bill.aggregate([{ $match: { billType: 'Vendor', status: { $nin: ['Draft', 'Cancelled'] } } }, { $group: { _id: '$vendor', billed: { $sum: NET }, paid: { $sum: { $add: ['$paidAmount', { $ifNull: ['$tdsAmount', 0] }] } }, overdue: { $sum: { $cond: [{ $and: [{ $gt: ['$balance', 0] }, { $lt: ['$dueDate', new Date()] }] }, '$balance', 0] } } } }]),
       ]);
       const poM = new Map(pos.map((x) => [String(x._id), x.sum]));
       const bM = new Map(bills.map((x) => [String(x._id), x]));
@@ -173,7 +179,7 @@ const REPORTS = {
       const [clients, projects, bills, receipts] = await Promise.all([
         Client.find().sort('name').lean(),
         Project.aggregate([{ $match: { status: { $ne: 'Cancelled' } } }, { $group: { _id: '$client', value: { $sum: '$contractValue' }, count: { $sum: 1 } } }]),
-        Bill.aggregate([{ $match: { billType: 'Client', status: { $nin: ['Draft', 'Cancelled'] } } }, { $group: { _id: '$client', billed: { $sum: '$total' }, overdue: { $sum: { $cond: [{ $and: [{ $gt: ['$balance', 0] }, { $lt: ['$dueDate', new Date()] }] }, '$balance', 0] } } } }]),
+        Bill.aggregate([{ $match: { billType: 'Client', status: { $nin: ['Draft', 'Cancelled'] } } }, { $group: { _id: '$client', billed: { $sum: NET }, tds: { $sum: '$tdsAmount' }, overdue: { $sum: { $cond: [{ $and: [{ $gt: ['$balance', 0] }, { $lt: ['$dueDate', new Date()] }] }, '$balance', 0] } } } }]),
         Payment.aggregate([{ $match: { direction: 'In' } }, { $group: { _id: '$client', sum: { $sum: '$amount' } } }]),
       ]);
       const pM = new Map(projects.map((x) => [String(x._id), x]));
@@ -187,7 +193,7 @@ const REPORTS = {
             const p = pM.get(id) || {};
             const b = bM.get(id) || {};
             const rec = rM.get(id) || 0;
-            return { code: c.code, name: c.name, projects: p.count || 0, contract: round2(p.value || 0), billed: round2(b.billed || 0), received: round2(rec), outstanding: round2((b.billed || 0) - rec), overdue: round2(b.overdue || 0), unbilled: round2((p.value || 0) - (b.billed || 0)) };
+            return { code: c.code, name: c.name, projects: p.count || 0, contract: round2(p.value || 0), billed: round2(b.billed || 0), received: round2(rec), outstanding: round2((b.billed || 0) - (b.tds || 0) - rec), overdue: round2(b.overdue || 0), unbilled: round2((p.value || 0) - (b.billed || 0)) };
           })
           .filter((r) => r.projects || r.billed || r.received),
         totalKeys: ['contract', 'billed', 'received', 'outstanding', 'overdue', 'unbilled'],
@@ -218,7 +224,7 @@ const REPORTS = {
       const [subs, wos, bills] = await Promise.all([
         Subcontractor.find().sort('name').lean(),
         WorkOrder.aggregate([{ $match: { status: { $ne: 'Terminated' } } }, { $group: { _id: '$subcontractor', count: { $sum: 1 }, value: { $sum: '$contractAmount' }, progress: { $avg: '$progress' } } }]),
-        Bill.aggregate([{ $match: { billType: 'Contractor', status: { $nin: ['Draft', 'Cancelled'] } } }, { $group: { _id: '$subcontractor', billed: { $sum: '$total' }, paid: { $sum: '$paidAmount' } } }]),
+        Bill.aggregate([{ $match: { billType: 'Contractor', status: { $nin: ['Draft', 'Cancelled'] } } }, { $group: { _id: '$subcontractor', billed: { $sum: NET }, paid: { $sum: { $add: ['$paidAmount', { $ifNull: ['$tdsAmount', 0] }] } } } }]),
       ]);
       const wM = new Map(wos.map((x) => [String(x._id), x]));
       const bM = new Map(bills.map((x) => [String(x._id), x]));
@@ -302,17 +308,34 @@ async function stockMovementReport(q, type) {
   };
 }
 
-router.get('/reports', guard('reports'), (_req, res) => {
-  res.json(Object.entries(REPORTS).map(([key, r]) => ({ key, title: r.title })));
+const META = {
+  'project-progress': ['Project', ['project', 'status']], 'project-cost': ['Project', ['project', 'status']], 'budget-vs-actual': ['Project', ['project', 'status']], 'profit-loss': ['Project', ['project', 'status']],
+  'material-consumption': ['Material', ['period', 'project']], 'material-wastage': ['Material', ['period', 'project']], 'labour-cost': ['Labour', ['period', 'project']],
+  purchase: ['Purchase', ['period', 'project', 'vendor', 'status']], 'vendor-outstanding': ['Purchase', []], 'client-outstanding': ['Billing', []], contractor: ['Labour', []],
+  'site-performance': ['Site', ['project', 'status']], payments: ['Financial', ['period', 'project']],
+};
+const ALL = { ...REPORTS, ...EXTRA_REPORTS };
+const allowed = (role, r) => !r.module || hasPermission(role, r.module, 'view');
+
+router.get('/reports', guard('reports'), (req, res) => {
+  res.json(Object.entries(ALL).filter(([, r]) => allowed(req.user.role, r))
+    .map(([key, r]) => ({ key, title: r.title, group: r.group || META[key]?.[0] || 'Other', filters: r.filters || META[key]?.[1] || [], needs: r.needs })));
 });
 
 router.get('/reports/:key', guard('reports'), async (req, res) => {
-  const report = REPORTS[req.params.key];
+  const report = Object.hasOwn(ALL, req.params.key) && ALL[req.params.key];
   if (!report) throw new ApiError(404, 'Unknown report');
+  if (!allowed(req.user.role, report)) throw new ApiError(403, 'Access denied');
   const data = await report.run(req.query);
+  const { q, status } = req.query;
+  if (status && data.columns.some((c) => c.key === 'status')) data.rows = data.rows.filter((r) => r.status === status);
+  if (q) {
+    const s = String(q).toLowerCase();
+    data.rows = data.rows.filter((r) => Object.values(r).some((v) => (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s)));
+  }
   const totals = {};
   for (const k of data.totalKeys || []) totals[k] = round2(data.rows.reduce((s, r) => s + (Number(r[k]) || 0), 0));
-  res.json({ key: req.params.key, title: report.title, columns: data.columns, rows: data.rows, totals, generatedAt: new Date() });
+  res.json({ key: req.params.key, title: report.title, columns: data.columns, rows: data.rows, totals, note: data.note, generatedAt: new Date() });
 });
 
 export default router;

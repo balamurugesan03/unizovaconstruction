@@ -18,6 +18,12 @@ import reportRoutes from './routes/reports.routes.js';
 import notificationRoutes from './routes/notifications.routes.js';
 import crmRoutes from './routes/crm.routes.js';
 import hrRoutes from './routes/hr.routes.js';
+import siteRoutes from './routes/sites.routes.js';
+import equipmentRoutes from './routes/equipment.routes.js';
+import accountsRoutes from './routes/accounts.routes.js';
+import commRoutes from './routes/comm.routes.js';
+import adminRoutes from './routes/admin.routes.js';
+import { initRealtime } from './realtime.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -36,6 +42,10 @@ fs.mkdirSync('uploads', { recursive: true });
 
 app.use(cors({ origin: process.env.CLIENT_URL?.split(',') || true, credentials: true }));
 app.use(express.json({ limit: '5mb' }));
+app.use((req, _res, next) => {
+  req.body ??= {}; // actions like "approve" are posted without a body
+  next();
+});
 app.use(morgan(isProd ? 'combined' : 'dev'));
 app.use(`${BASE}/uploads`, express.static(path.resolve('uploads'), { maxAge: '7d' }));
 
@@ -45,7 +55,8 @@ app.get(`${BASE}/api/health`, (_req, res) => res.json({ ok: true, db: mongoose.c
 app.use(`${BASE}/api/platform`, platformRoutes);
 
 // coreRoutes registers /auth/login (public) and then applies `protect` to everything after it
-app.use(`${BASE}/api`, coreRoutes, salesRoutes, projectRoutes, inventoryRoutes, workforceRoutes, financeRoutes, crmRoutes, hrRoutes, dashboardRoutes, reportRoutes, notificationRoutes);
+app.use(`${BASE}/api`, coreRoutes, salesRoutes, projectRoutes, inventoryRoutes, workforceRoutes, financeRoutes, crmRoutes, hrRoutes, dashboardRoutes, reportRoutes, notificationRoutes,
+  siteRoutes, equipmentRoutes, accountsRoutes, commRoutes, adminRoutes);
 
 // Serve the built Super Admin panel (admin/dist) at /admin with SPA fallback
 const adminDist = path.resolve('../admin/dist');
@@ -81,7 +92,8 @@ mongoose
   .connect(process.env.MONGO_URI)
   .then(() => {
     console.log('✔ MongoDB connected');
-    app.listen(PORT, () => console.log(`✔ Server running on http://localhost:${PORT}${BASE || '/'}`));
+    const server = app.listen(PORT, () => console.log(`✔ Server running on http://localhost:${PORT}${BASE || '/'}`));
+    initRealtime(server, BASE);
   })
   .catch((err) => {
     console.error('✖ MongoDB connection failed:', err.message);

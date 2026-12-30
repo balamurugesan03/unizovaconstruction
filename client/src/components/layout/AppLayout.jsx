@@ -4,6 +4,7 @@ import { Bell, Menu as MenuIcon, Moon, Sun, LogOut, Settings, X, ChevronsUpDown,
 import { NAV } from '../../config/nav';
 import { useAuth } from '../../context/AuthContext';
 import { useApi, useTheme } from '../../lib/hooks';
+import { useRealtime } from '../../lib/realtime';
 import { Avatar, Menu } from '../ui';
 import { cn } from '../../lib/format';
 import CommandPalette from './CommandPalette';
@@ -32,6 +33,8 @@ function Logo() {
 
 function Sidebar({ onNavigate }) {
   const { can, user } = useAuth();
+  const { pathname } = useLocation();
+  const { data: chat } = useApi(can('chat', 'menu') ? '/chat' : null, undefined, { refetchInterval: 60_000 });
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => can(i.module, 'menu')) })).filter((g) => g.items.length);
   return (
     <div className="flex h-full flex-col bg-gradient-to-b from-brand-800 via-brand-900 to-brand-950 border-r border-brand-950">
@@ -44,11 +47,12 @@ function Sidebar({ onNavigate }) {
               {g.items.map((i) => (
                 <NavLink key={i.to} to={i.to} end={i.end} onClick={onNavigate}
                   className={({ isActive }) => cn(
-                    'group flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition',
-                    isActive ? 'bg-white text-brand-800 font-semibold shadow-md shadow-black/20' : 'text-brand-50/80 hover:bg-white/10 hover:text-white',
+                    'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition',
+                    isActive || (i.base && pathname.startsWith(i.base)) || (i.to === '/sites/issues' && pathname === '/sites/handovers') || (i.to === '/company/branches' && pathname === '/company/departments') ? 'bg-white text-brand-800 font-semibold shadow-md shadow-black/20' : 'text-brand-50/80 hover:bg-white/10 hover:text-white',
                   )}>
                   <i.icon className="size-4 shrink-0" />
                   <span className="truncate">{i.label}</span>
+                  {i.to === '/chat' && chat?.unread > 0 && <span className="ml-auto rounded-full bg-amber-400 px-1.5 text-[11px] font-bold text-slate-900">{chat.unread}</span>}
                 </NavLink>
               ))}
             </div>
@@ -72,6 +76,7 @@ export default function AppLayout() {
   const [mobile, setMobile] = useState(false);
   const [palette, setPalette] = useState(false);
   const { user, logout } = useAuth();
+  useRealtime(user);
   const { dark, toggle } = useTheme();
   const nav = useNavigate();
   const loc = useLocation();

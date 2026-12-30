@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { autoCode, opts, ref } from './plugins.js';
+import { autoCode, master, opts, ref } from './plugins.js';
 import { round2, ApiError } from '../utils/helpers.js';
 import {
-  DEPARTMENTS, EMPLOYEE_STATUS, STAFF_ATTENDANCE_STATUS, LEAVE_TYPES, LEAVE_STATUS, PAYROLL_STATUS, PAYMENT_MODES,
+  EMPLOYEE_STATUS, STAFF_ATTENDANCE_STATUS, LEAVE_TYPES, LEAVE_STATUS, PAYROLL_STATUS, PAYMENT_MODES,
 } from '../config/constants.js';
 
 /* ---------------- Employee (office & site staff on payroll) ---------------- */
@@ -12,7 +12,9 @@ const employeeSchema = new mongoose.Schema(
     phone: { type: String, required: true },
     email: String,
     user: ref('User'), // login used for self-service (apply leave, payslips)
-    department: { type: String, enum: DEPARTMENTS, default: 'Projects' },
+    department: master('Projects'),
+    branch: ref('Branch'),
+    documents: [String],
     designation: String,
     reportingTo: ref('Employee'), // approves leave
     joiningDate: Date,

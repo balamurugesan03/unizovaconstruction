@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Building2, KeyRound, UserCircle, Shield } from 'lucide-react';
+import { Building2, DatabaseBackup, GitPullRequestArrow, Hash, KeyRound, ListPlus, PlugZap, Shield, ShieldCheck, UserCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useApi } from '../lib/hooks';
 import { put, errMsg } from '../lib/api';
-import { Button, Card, CardHeader, Field, Input, PageHeader, Textarea, Avatar, Badge } from '../components/ui';
+import { Button, Card, CardHeader, Field, Input, PageHeader, Avatar, Badge, Tabs } from '../components/ui';
 import { NAV } from '../config/nav';
+import { CompanyForm, Masters, NumberSeries } from './settings/Company';
+import { ApprovalRules, RolesMatrix } from './settings/Access';
+import { Backup, Import, Integrations } from './settings/Data';
 
 function useForm(initial) {
   const [v, setV] = useState(initial);
@@ -13,14 +16,11 @@ function useForm(initial) {
   return [v, setV, bind];
 }
 
-export default function Settings() {
-  const { user, isAdmin, setUser, can } = useAuth();
-  const { data: company, refetch } = useApi('/settings');
+function MyAccount() {
+  const { user, setUser, can } = useAuth();
   const [profile, , bindP] = useForm({ name: user.name, phone: user.phone, designation: user.designation });
   const [pw, setPw, bindPw] = useForm({ currentPassword: '', newPassword: '', confirm: '' });
-  const [co, setCo, bindC] = useForm({});
   const [busy, setBusy] = useState('');
-  useEffect(() => company && setCo(company), [company, setCo]);
 
   const run = async (k, fn, msg) => {
     setBusy(k);
@@ -37,9 +37,7 @@ export default function Settings() {
   const modules = NAV.flatMap((g) => g.items).filter((i) => i.module && can(i.module, 'menu'));
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <PageHeader title="Settings" description="Your profile, password and company details used on quotations & invoices." />
-
+    <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Profile" icon={UserCircle} />
@@ -71,23 +69,6 @@ export default function Settings() {
           </form>
         </Card>
       </div>
-
-      {isAdmin && (
-        <Card>
-          <CardHeader title="Company details" subtitle="Printed on quotations, purchase orders and invoices" icon={Building2} />
-          <form className="grid gap-4 p-5 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); run('c', async () => { await put('/settings', co); refetch(); }, 'Company details saved'); }}>
-            <Field label="Company name"><Input {...bindC('companyName')} /></Field>
-            <Field label="Tagline"><Input {...bindC('tagline')} /></Field>
-            <Field label="Phone"><Input {...bindC('phone')} /></Field>
-            <Field label="Email"><Input {...bindC('email')} /></Field>
-            <Field label="GSTIN"><Input {...bindC('gstin')} /></Field>
-            <Field label="Bank details"><Input {...bindC('bankDetails')} /></Field>
-            <Field label="Address" className="sm:col-span-2"><Textarea {...bindC('address')} rows={2} /></Field>
-            <div className="flex justify-end sm:col-span-2"><Button type="submit" loading={busy === 'c'}>Save company</Button></div>
-          </form>
-        </Card>
-      )}
-
       <Card>
         <CardHeader title="Your access" subtitle={`Modules available to the ${user.role} role`} icon={Shield} />
         <div className="flex flex-wrap gap-2 p-5">
@@ -96,6 +77,29 @@ export default function Settings() {
           ))}
         </div>
       </Card>
+    </div>
+  );
+}
+
+export default function Settings() {
+  const { isAdmin, isSuperAdmin, can } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const tabs = [
+    { value: 'account', label: 'My account', icon: UserCircle, el: <MyAccount /> },
+    isAdmin && { value: 'company', label: 'Company', icon: Building2, el: <CompanyForm /> },
+    isAdmin && { value: 'lists', label: 'Lists', icon: ListPlus, el: <Masters /> },
+    isAdmin && { value: 'numbers', label: 'Document numbers', icon: Hash, el: <NumberSeries /> },
+    isAdmin && { value: 'approvals', label: 'Approval steps', icon: GitPullRequestArrow, el: <ApprovalRules /> },
+    isSuperAdmin && { value: 'roles', label: 'Roles & permissions', icon: ShieldCheck, el: <RolesMatrix /> },
+    isAdmin && { value: 'integrations', label: 'E-mail & WhatsApp', icon: PlugZap, el: <Integrations /> },
+    (isSuperAdmin || can('dataTools')) && { value: 'data', label: 'Import & backup', icon: DatabaseBackup, el: <div className="space-y-6">{can('dataTools') && <Import />}{isSuperAdmin && <Backup />}</div> },
+  ].filter(Boolean);
+  const tab = tabs.find((t) => t.value === params.get('tab')) || tabs[0];
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader title="Settings" description="Your profile and the set-up of the company." />
+      {tabs.length > 1 && <Tabs className="mb-6" tabs={tabs} value={tab.value} onChange={(v) => setParams({ tab: v }, { replace: true })} />}
+      {tab.el}
     </div>
   );
 }

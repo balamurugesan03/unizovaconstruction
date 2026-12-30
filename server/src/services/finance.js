@@ -2,12 +2,16 @@ import { PurchaseOrder, Attendance, Bill, Expense, Payment, StockTxn } from '../
 import { oid, round2 } from '../utils/helpers.js';
 
 const ACTIVE_BILL = { $nin: ['Draft', 'Cancelled'] };
+/** Expenses waiting for approval or rejected are not a cost yet. */
+export const COUNTED_EXPENSE = { approvalStatus: { $nin: ['Pending', 'Rejected'] } };
+// Bill value after credit / debit notes
+const NET_BILL = { $subtract: ['$total', { $ifNull: ['$adjustedAmount', 0] }] };
 
 const groupSum = (Model, match, valueExpr, key = '$project') =>
   Model.aggregate([{ $match: match }, { $group: { _id: key, sum: { $sum: valueExpr } } }]);
 
 export const emptyFin = () => ({
-  material: 0, labour: 0, subcontract: 0, expenses: 0, totalCost: 0, billed: 0, received: 0, outstanding: 0,
+  material: 0, labour: 0, subcontract: 0, expenses: 0, totalCost: 0, billed: 0, received: 0, tds: 0, outstanding: 0,
 });
 
 /**
@@ -22,13 +26,15 @@ export async function projectFinancials(projectIds = null) {
   const pm = projectIds ? { project: { $in: projectIds.map(oid) } } : { project: { $ne: null } };
   const tm = projectIds ? { toProject: { $in: projectIds.map(oid) } } : { toProject: { $ne: null } };
 
-  const [po, transfers, labour, sub, exp, billed, received] = await Promise.all([
-    groupSum(PurchaseOrder, { ...pm, status: { $nin: ['Draft', 'Cancelled'] } }, '$total'),
+  const clientBills = { ...pm, billType: 'Client', status: ACTIVE_BILL };
+  const [po, transfers, labour, sub, exp, billed, tds, received] = await Promise.all([
+    groupSum(PurchaseOrder, { ...pm, status: { $nin: ['Draft', 'Cancelled'] } }, { $subtract: ['$total', { $ifNull: ['$returnedAmount', 0] }] }),
     groupSum(StockTxn, { ...tm, type: 'Transfer', fromProject: null }, { $multiply: ['$quantity', '$rate'] }, '$toProject'),
     groupSum(Attendance, pm, '$wage'),
-    groupSum(Bill, { ...pm, billType: 'Contractor', status: ACTIVE_BILL }, '$total'),
-    groupSum(Expense, pm, '$amount'),
-    groupSum(Bill, { ...pm, billType: 'Client', status: ACTIVE_BILL }, '$total'),
+    groupSum(Bill, { ...pm, billType: 'Contractor', status: ACTIVE_BILL }, NET_BILL),
+    groupSum(Expense, { ...pm, ...COUNTED_EXPENSE }, '$amount'),
+    groupSum(Bill, clientBills, NET_BILL),
+    groupSum(Bill, clientBills, '$tdsAmount'),
     groupSum(Payment, { ...pm, direction: 'In' }, '$amount'),
   ]);
 
@@ -48,11 +54,12 @@ export async function projectFinancials(projectIds = null) {
   add(exp, 'expenses');
   add(billed, 'billed');
   add(received, 'received');
+  add(tds, 'tds');
 
   for (const f of map.values()) {
     for (const k of Object.keys(f)) f[k] = round2(f[k]);
     f.totalCost = round2(f.material + f.labour + f.subcontract + f.expenses);
-    f.outstanding = round2(f.billed - f.received);
+    f.outstanding = round2(f.billed - f.tds - f.received);
   }
   return map;
 }

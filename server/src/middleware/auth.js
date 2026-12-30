@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { User, Tenant, PlatformAdmin } from '../models/index.js';
+import { User, Tenant, PlatformAdmin, RolePermission } from '../models/index.js';
 import { hasPermission } from '../config/permissions.js';
 import { runAsTenant } from '../tenancy.js';
 
@@ -40,7 +40,8 @@ export async function protect(req, res, next) {
 
   req.user = user;
   req.tenant = tenant;
-  runAsTenant(tenant._id, next);
+  const custom = await RolePermission.findOne({ tenant: tenant._id, role: user.role }).lean();
+  runAsTenant(tenant._id, next, { perms: { role: user.role, modules: custom?.modules } });
 }
 
 /** Logged-in Unizova platform admin (Super Admin panel). */
@@ -59,9 +60,18 @@ export async function protectPlatform(req, res, next) {
   }
 }
 
-/** Checks module permission: GET requests need `view`, everything else needs `edit`. */
+const actionOf = (req) => {
+  if (req.method === 'GET') return req.query.export ? 'export' : 'view';
+  if (req.method === 'DELETE') return 'delete';
+  if (req.method === 'POST' && req.path === '/') return 'create';
+  if (/\/(approve|reject|verify|award)$/.test(req.path) || (/\/status$/.test(req.path) && ['Approved', 'Rejected'].includes(req.body?.status))) return 'approve';
+  return 'edit';
+};
+
+/** Checks module permission. The action (view / create / edit / delete / approve / export) comes from the request. */
 export const guard = (module, forceAction) => (req, res, next) => {
-  const action = forceAction || (req.method === 'GET' ? 'view' : 'edit');
+  const action = forceAction || actionOf(req);
+  req.module = module;
   if (hasPermission(req.user.role, module, action)) return next();
   return res.status(403).json({ message: `Your role (${req.user.role}) cannot ${action} ${module}` });
 };

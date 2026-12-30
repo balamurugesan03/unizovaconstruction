@@ -4,6 +4,8 @@ import { guard } from '../middleware/auth.js';
 import { scopes } from '../services/scope.js';
 import { Worker, Attendance, Subcontractor, WorkOrder, Measurement, Project, Bill, Payment } from '../models/index.js';
 import { ApiError, round2, dayKey } from '../utils/helpers.js';
+import { createBill, releaseRetention } from '../services/billing.js';
+import { atomicRoute } from '../utils/txn.js';
 
 const router = express.Router();
 const P = (path, select = 'name code') => ({ path, select });
@@ -30,21 +32,38 @@ async function unpaidWages({ project, from, to, workers }) {
   return [...groups.values()].sort((a, b) => a.project.code.localeCompare(b.project.code) || a.worker.name.localeCompare(b.worker.name));
 }
 
+/** Advance each worker still has to pay back: Labour Advance payments less what was cut from wages. */
+async function workerAdvances(ids) {
+  const rows = await Payment.find({ worker: { $in: ids }, category: { $in: ['Labour Advance', 'Labour Wages'] } }).select('worker category amount advanceAdjusted').lean();
+  const map = new Map();
+  for (const p of rows) {
+    const k = String(p.worker);
+    map.set(k, round2((map.get(k) || 0) + (p.category === 'Labour Advance' ? p.amount : -(p.advanceAdjusted || 0))));
+  }
+  return map;
+}
+
 // Pay out unpaid wages: one Labour Wages payment per worker & site, attendance rows get locked to it
-router.post('/attendance/settle', guard('payments'), async (req, res) => {
-  const { project, from, to, workers, date = new Date(), mode = 'Cash', reference } = req.body || {};
+router.post('/attendance/settle', guard('payments', 'create'), atomicRoute(async (req) => {
+  const { project, from, to, workers, date = new Date(), mode = 'Cash', reference, recoverAdvance, account } = req.body || {};
   const groups = await unpaidWages({ project, from, to, workers });
   if (!groups.length) throw new ApiError(400, 'No unpaid wages for this selection');
+  const due = recoverAdvance ? await workerAdvances(groups.map((g) => g.worker._id)) : new Map();
+  let recovered = 0;
   for (const g of groups) {
+    const k = String(g.worker._id);
+    const cut = round2(Math.min(Math.max(due.get(k) || 0, 0), g.amount));
+    if (cut) due.set(k, round2(due.get(k) - cut));
+    recovered = round2(recovered + cut);
     const pay = await Payment.create({
-      category: 'Labour Wages', worker: g.worker._id, project: g.project._id, amount: g.amount, date, mode, reference,
+      category: 'Labour Wages', worker: g.worker._id, project: g.project._id, amount: round2(g.amount - cut), advanceAdjusted: cut, date, mode, reference, account: account || undefined,
       notes: `Wages ${g.from.toISOString().slice(0, 10)} to ${g.to.toISOString().slice(0, 10)} · ${g.days} day(s), ${g.otHours} OT hr(s)`,
       recordedBy: req.user._id,
     });
     await Attendance.updateMany({ _id: { $in: g.ids } }, { payment: pay._id });
   }
-  res.json({ payments: groups.length, amount: round2(groups.reduce((s, g) => s + g.amount, 0)) });
-});
+  return { payments: groups.length, recovered, amount: round2(groups.reduce((s, g) => s + g.amount, 0) - recovered) };
+}));
 
 /* ---------------- Workers ---------------- */
 router.use(
@@ -53,7 +72,7 @@ router.use(
   crud(Worker, {
     populate: [P('subcontractor'), P('currentProject')],
     search: ['name', 'code', 'phone', 'trade'],
-    filters: ['skillType', 'trade', 'active', 'currentProject', 'subcontractor'],
+    filters: ['skillType', 'trade', 'group', 'active', 'currentProject', 'subcontractor'],
     sort: 'name',
     beforeDelete: async (doc) => {
       if (await Attendance.exists({ worker: doc._id })) throw new ApiError(400, 'Worker has attendance records. Mark inactive instead.');
@@ -84,7 +103,8 @@ router.use(
     extend: (r) => {
       r.get('/wages', async (req, res) => {
         const items = await unpaidWages(req.query);
-        res.json({ items: items.map(({ ids, ...g }) => ({ ...g, entries: ids.length })), total: round2(items.reduce((s, g) => s + g.amount, 0)) });
+        const adv = await workerAdvances(items.map((g) => g.worker._id));
+        res.json({ items: items.map(({ ids, ...g }) => ({ ...g, entries: ids.length, advance: Math.max(0, adv.get(String(g.worker._id)) || 0) })), total: round2(items.reduce((s, g) => s + g.amount, 0)) });
       });
 
       // Daily muster sheet: every active worker + their attendance for the day
@@ -160,12 +180,51 @@ router.use(
         const wo = await findScoped(req);
         const [measured, bills] = await Promise.all([
           Measurement.aggregate([{ $match: { workOrder: wo._id } }, { $group: { _id: null, sum: { $sum: '$total' } } }]),
-          Bill.find({ workOrder: wo._id, status: { $ne: 'Cancelled' } }).select('code total paidAmount balance status billDate').lean(),
+          Bill.find({ workOrder: wo._id, status: { $ne: 'Cancelled' } }).select('code kind total paidAmount balance status billDate retentionAmount retentionBill').lean(),
         ]);
+        const advances = await Payment.find({ workOrder: wo._id, bill: null }).select('code date amount').lean();
         const billed = round2(bills.reduce((s, b) => s + b.total, 0));
         const paid = round2(bills.reduce((s, b) => s + b.paidAmount, 0));
-        res.json({ contractAmount: wo.contractAmount, measured: round2(measured[0]?.sum || 0), billed, paid, outstanding: round2(billed - paid), bills });
+        const outstanding = round2(bills.reduce((s, b) => s + (b.status === 'Draft' ? 0 : b.balance), 0));
+        const retentionHeld = round2(bills.reduce((s, b) => s + (b.retentionBill || b.status === 'Draft' ? 0 : b.retentionAmount || 0), 0));
+        const advance = round2(advances.reduce((s, p) => s + p.amount, 0));
+        res.json({
+          contractAmount: wo.contractAmount, measured: round2(measured[0]?.sum || 0), billed, paid, outstanding, bills, advances, advance, retentionHeld,
+          netPayable: round2(outstanding + retentionHeld - advance), settledAt: wo.settledAt,
+        });
       });
+
+      // Final settlement: release the retention, set advances off against the open bills, close the work order
+      r.post('/:id/settle', atomicRoute(async (req) => {
+        const wo = await findScoped(req);
+        if (wo.settledAt) throw new ApiError(400, 'This work order is already settled');
+        if (await Measurement.exists({ workOrder: wo._id, status: { $ne: 'Billed' } })) throw new ApiError(400, 'Bill all measurements of this work order first');
+        const bills = await Bill.find({ workOrder: wo._id, status: { $ne: 'Cancelled' } });
+        if (!bills.length) throw new ApiError(400, 'There are no bills on this work order');
+        if (bills.some((b) => b.status === 'Draft')) throw new ApiError(400, 'Issue or cancel the draft bills first');
+        for (const b of bills) if (b.retentionAmount > 0 && !b.retentionBill) await releaseRetention(b);
+
+        for (const adv of await Payment.find({ workOrder: wo._id, bill: null }).sort('date')) {
+          for (const b of await Bill.find({ workOrder: wo._id, status: { $nin: ['Draft', 'Cancelled'] }, balance: { $gt: 0 } }).sort('billDate')) {
+            if (!(adv.amount > 0) || adv.bill) break;
+            if (adv.amount <= b.balance) {
+              adv.bill = b._id;
+              await adv.save(); // the payment hook updates the bill
+            } else {
+              // Bigger than this bill: split the voucher
+              const part = b.balance;
+              const { category, subcontractor, project, date, mode, reference, account } = adv;
+              adv.amount = round2(adv.amount - part);
+              await adv.save();
+              await Payment.create({ category, subcontractor, project, date, mode, reference, account, workOrder: wo._id, bill: b._id, amount: part, notes: `Part of advance ${adv.code}`, recordedBy: req.user._id });
+            }
+          }
+        }
+        wo.set({ settledAt: new Date(), status: 'Completed', progress: 100 });
+        await wo.save();
+        const open = await Bill.find({ workOrder: wo._id, status: { $nin: ['Draft', 'Cancelled'] } }).select('balance').lean();
+        return { ...wo.toJSON(), payable: round2(open.reduce((s, b) => s + Math.max(0, b.balance), 0)) };
+      }));
     },
   }),
 );
@@ -209,7 +268,10 @@ router.use(
         if (m.status !== 'Verified') throw new ApiError(400, 'Verify the measurement before billing');
         const project = await Project.findById(m.project).lean();
         const isClient = m.measurementType === 'Client';
-        const bill = await Bill.create({
+        const wo = m.workOrder && (await WorkOrder.findById(m.workOrder).lean());
+        const bill = await createBill({
+          kind: 'Running Account',
+          tdsPercent: Number(req.body.tdsPercent) || 0,
           billType: isClient ? 'Client' : 'Contractor',
           project: m.project,
           client: isClient ? project.client : undefined,
@@ -218,7 +280,7 @@ router.use(
           measurement: m._id,
           dueDate: new Date(Date.now() + (isClient ? 15 : 30) * 864e5),
           gstPercent: req.body.gstPercent ?? (isClient ? 18 : 0),
-          retentionPercent: req.body.retentionPercent ?? (isClient ? 0 : 5),
+          retentionPercent: req.body.retentionPercent ?? (isClient ? 0 : wo?.retentionPercent ?? 5),
           items: m.items.map((it) => ({
             description: [it.description, it.area].filter(Boolean).join(' – '),
             unit: it.unit,

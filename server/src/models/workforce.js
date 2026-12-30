@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { autoCode, opts, ref } from './plugins.js';
+import { autoCode, master, opts, ref } from './plugins.js';
 import { round2 } from '../utils/helpers.js';
 import {
-  SKILL_TYPES, TRADES, ATTENDANCE_STATUS, WORK_ORDER_STATUS, MEASUREMENT_STATUS, UNITS,
+  SKILL_TYPES, ATTENDANCE_STATUS, WORK_ORDER_STATUS, MEASUREMENT_STATUS,
 } from '../config/constants.js';
 
 /* ---------------- Worker ---------------- */
@@ -11,7 +11,8 @@ const workerSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     phone: String,
     skillType: { type: String, enum: SKILL_TYPES, default: 'Skilled' },
-    trade: { type: String, enum: TRADES, default: 'Helper' },
+    trade: master('Helper'),
+    group: { type: String, trim: true }, // gang / labour group
     dailyWage: { type: Number, default: 0 },
     otRate: { type: Number, default: 0 },
     subcontractor: ref('Subcontractor'),
@@ -76,13 +77,17 @@ const workOrderSchema = new mongoose.Schema(
     title: { type: String, required: true },
     scope: String,
     items: [
-      { description: String, unit: { type: String, enum: UNITS, default: 'Sqft' }, quantity: Number, rate: Number, amount: Number },
+      { description: String, unit: master('Sqft'), quantity: Number, rate: Number, amount: Number },
     ],
     contractAmount: { type: Number, default: 0 },
     startDate: Date,
     endDate: Date,
     progress: { type: Number, default: 0, min: 0, max: 100 },
     status: { type: String, enum: WORK_ORDER_STATUS, default: 'Active' },
+    retentionPercent: { type: Number, default: 5, min: 0, max: 100 },
+    agreement: String, // signed work agreement (file)
+    terms: String,
+    settledAt: Date,
   },
   opts,
 );
@@ -101,7 +106,7 @@ export const WorkOrder = mongoose.model('WorkOrder', workOrderSchema);
 const measurementItemSchema = new mongoose.Schema({
   description: { type: String, required: true },
   area: String,
-  unit: { type: String, enum: UNITS, default: 'Sqft' },
+  unit: master('Sqft'),
   nos: { type: Number, default: 1 },
   length: Number,
   breadth: Number,

@@ -159,7 +159,7 @@ function WageSettlement() {
   const canPay = can('payments', 'edit') && !!f.project && items.length > 0;
 
   const submit = () => action.mutate(
-    { url: '/attendance/settle', body: { ...f, ...pay }, success: 'Wages paid · payments recorded' },
+    { url: '/attendance/settle', body: { ...f, ...pay, account: pay.account || undefined }, success: 'Wages paid · payments recorded' },
     { onSuccess: () => setPaying(false) },
   );
 
@@ -171,7 +171,7 @@ function WageSettlement() {
         <div className="md:w-44"><label className="label">Up to</label><Input type="date" value={f.to} max={today()} onChange={(e) => setF({ ...f, to: e.target.value })} /></div>
         {can('payments', 'edit') && (
           <Button className="md:ml-auto" icon={IndianRupee} disabled={!canPay} title={f.project ? undefined : 'Select a site to pay wages'}
-            onClick={() => { setPay({ date: today(), mode: 'Cash', reference: '' }); setPaying(true); }}>
+            onClick={() => { setPay({ date: today(), mode: 'Cash', reference: '', recoverAdvance: true }); setPaying(true); }}>
             Pay {money(data?.total || 0)}
           </Button>
         )}
@@ -180,7 +180,7 @@ function WageSettlement() {
         {isLoading ? <PageLoader /> : items.length ? (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-slate-50/70 dark:bg-slate-800/30"><tr><th className="th">Worker</th><th className="th">Site</th><th className="th">Period</th><th className="th text-right">Days</th><th className="th text-right">OT hrs</th><th className="th text-right">Wages due</th></tr></thead>
+              <thead className="bg-slate-50/70 dark:bg-slate-800/30"><tr><th className="th">Worker</th><th className="th">Site</th><th className="th">Period</th><th className="th text-right">Days</th><th className="th text-right">OT hrs</th><th className="th text-right">Wages due</th><th className="th text-right">Advance to recover</th></tr></thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {items.map((g) => (
                   <tr key={`${g.worker._id}-${g.project._id}`}>
@@ -190,6 +190,7 @@ function WageSettlement() {
                     <td className="td text-right tabular-nums">{g.days}</td>
                     <td className="td text-right tabular-nums">{g.otHours}</td>
                     <td className="td text-right font-semibold tabular-nums">{money(g.amount)}</td>
+                    <td className="td text-right text-amber-700 tabular-nums">{g.advance ? money(g.advance) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -203,7 +204,14 @@ function WageSettlement() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Payment date"><Input type="date" value={pay.date || ''} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></Field>
           <Field label="Mode"><Select value={pay.mode} options={PAYMENT_MODES} onChange={(e) => setPay({ ...pay, mode: e.target.value })} /></Field>
-          <Field label="Reference" className="sm:col-span-2"><Input value={pay.reference || ''} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></Field>
+          <Field label="Reference"><Input value={pay.reference || ''} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></Field>
+          <Field label="Cash / bank account"><RefSelect {...REF.cashAccount} labelOf={REF.cashAccount.label} value={pay.account} onChange={(v) => setPay({ ...pay, account: v })} /></Field>
+          {items.some((g) => g.advance > 0) && (
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" className="size-4 accent-brand-600" checked={!!pay.recoverAdvance} onChange={(e) => setPay({ ...pay, recoverAdvance: e.target.checked })} />
+              Cut the advances already given from these wages
+            </label>
+          )}
         </div>
       </Modal>
     </div>

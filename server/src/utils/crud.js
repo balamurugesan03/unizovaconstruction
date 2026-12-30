@@ -1,7 +1,9 @@
 import express from 'express';
 import { escapeRegex, isValidId, ApiError } from './helpers.js';
+import { atomic } from './txn.js';
+import { approveStep, rejectDoc } from '../services/approval.js';
 
-const STRIP = ['_id', 'id', '__v', 'createdAt', 'updatedAt', 'code'];
+const STRIP = ['_id', 'id', '__v', 'createdAt', 'updatedAt', 'code', 'tenant', 'approvals', 'rejectReason'];
 
 const castFilterValue = (v) => {
   if (v === 'null') return null;
@@ -32,6 +34,18 @@ const applyPopulate = (q, populate) => {
   return q;
 };
 
+const show = (v) => {
+  if (v == null || v === '') return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (Array.isArray(v)) return `${v.length} item(s)`;
+  return typeof v === 'object' && !v._bsontype ? JSON.stringify(v).slice(0, 200) : String(v).slice(0, 200);
+};
+/** Field-level changes for the activity history. */
+const diff = (a, b, fields) => fields
+  .filter((f) => !['updatedAt', 'password', '__v'].includes(f))
+  .map((field) => ({ field, from: show(a[field]), to: show(b[field]) }))
+  .filter((c) => c.from !== c.to || Array.isArray(b[c.field]));
+
 /**
  * Generic REST resource: list (search, filters, date range, pagination), read, create, update, delete.
  * Updates go through `doc.save()` so model pre-save hooks (totals, codes) always run.
@@ -44,6 +58,8 @@ const applyPopulate = (q, populate) => {
  *  afterSave(doc, req, isNew)   -> side effects (e.g. advance workflow status)
  *  beforeDelete(doc, req)       -> block or clean up deletes
  *  extend(router, helpers)      -> custom routes registered before the generic ones
+ *  tx                           -> run create / update / delete in a database transaction
+ *  approval                     -> { module, field, from, to, reject, amount(doc), after(doc, req) } adds /:id/approve and /:id/reject
  */
 export function crud(Model, options = {}) {
   const {
@@ -59,7 +75,10 @@ export function crud(Model, options = {}) {
     afterSave,
     beforeDelete,
     extend,
+    tx,
+    approval,
   } = options;
+  const run = tx ? atomic : (fn) => fn();
   const router = express.Router();
 
   const scopeFilter = async (req) => (scope ? await scope(req.user) : {});
@@ -74,6 +93,40 @@ export function crud(Model, options = {}) {
   const fetchPopulated = (id) => applyPopulate(Model.findById(id), populate);
 
   if (extend) extend(router, { findScoped, fetchPopulated });
+
+  if (approval) {
+    const { module, field = 'status', from = ['Pending'], to = 'Approved', reject = 'Rejected' } = approval;
+    const pending = async (req) => {
+      const doc = await findScoped(req);
+      if (approval.check) approval.check(doc);
+      if (!from.includes(doc[field])) throw new ApiError(400, `${doc.code || 'Record'} is already ${doc[field] || to}`);
+      return doc;
+    };
+    router.post('/:id/approve', async (req, res) => {
+      const id = await run(async () => {
+        const doc = await pending(req);
+        if (await approveStep(doc, module, approval.amount?.(doc) || 0, req.user, req.body?.remarks)) {
+          doc[field] = to;
+          if (approval.after) await approval.after(doc, req);
+        }
+        await doc.save();
+        return doc._id;
+      });
+      res.json(await fetchPopulated(id));
+    });
+    router.post('/:id/reject', async (req, res) => {
+      const doc = await pending(req);
+      doc[field] = reject;
+      await rejectDoc(doc, req.user, req.body?.remarks);
+      res.json(await fetchPopulated(doc._id));
+    });
+  }
+  /** Approved / Rejected are only reached through the approval routes. */
+  const lockApproval = (body) => {
+    const { field = 'status', to = 'Approved', reject = 'Rejected' } = approval || {};
+    if (approval && approval.lock !== false && [to, reject].includes(body[field])) delete body[field];
+    return body;
+  };
 
   router.get('/', async (req, res) => {
     const { q, page = 1, limit = 25, sort: sortParam, from, to } = req.query;
@@ -116,31 +169,43 @@ export function crud(Model, options = {}) {
   });
 
   router.post('/', async (req, res) => {
-    let body = blankEnums(Model, clean(req.body), true);
-    if (sanitize) body = (await sanitize(body, req, true)) || body;
-    const doc = new Model(body);
-    if (beforeSave) await beforeSave(doc, req, true);
-    await doc.save();
-    if (afterSave) await afterSave(doc, req, true);
-    res.status(201).json(await fetchPopulated(doc._id));
+    const id = await run(async () => {
+      let body = lockApproval(blankEnums(Model, clean(req.body), true));
+      if (sanitize) body = (await sanitize(body, req, true)) || body;
+      const doc = new Model(body);
+      if (beforeSave) await beforeSave(doc, req, true);
+      await doc.save();
+      if (afterSave) await afterSave(doc, req, true);
+      return doc._id;
+    });
+    res.status(201).json(await fetchPopulated(id));
   });
 
   router.put('/:id', async (req, res) => {
-    const doc = await findScoped(req);
-    let body = blankEnums(Model, clean(req.body), false);
-    if (sanitize) body = (await sanitize(body, req, false)) || body;
-    doc.set(body);
-    if (beforeSave) await beforeSave(doc, req, false);
-    await doc.save();
-    if (afterSave) await afterSave(doc, req, false);
-    res.json(await fetchPopulated(doc._id));
+    const id = await run(async () => {
+      const doc = await findScoped(req);
+      const before = doc.toObject({ virtuals: false });
+      let body = lockApproval(blankEnums(Model, clean(req.body), false));
+      if (sanitize) body = (await sanitize(body, req, false, doc)) || body;
+      doc.set(body);
+      if (beforeSave) await beforeSave(doc, req, false);
+      const fields = [...new Set(doc.modifiedPaths().map((p) => p.split('.')[0]))];
+      await doc.save();
+      req.changes = diff(before, doc.toObject({ virtuals: false }), fields);
+      if (afterSave) await afterSave(doc, req, false);
+      return doc._id;
+    });
+    res.json(await fetchPopulated(id));
   });
 
   router.delete('/:id', async (req, res) => {
-    const doc = await findScoped(req);
-    if (beforeDelete) await beforeDelete(doc, req);
-    await doc.deleteOne();
-    res.json({ message: 'Deleted', id: doc._id });
+    const doc = await run(async () => {
+      const d = await findScoped(req);
+      if (beforeDelete) await beforeDelete(d, req);
+      await d.deleteOne();
+      return d;
+    });
+    res.json({ message: 'Deleted', id: doc._id, code: doc.code || doc.name || doc.title });
   });
 
   return router;

@@ -4,7 +4,9 @@ import { useAuth } from './context/AuthContext';
 import AppLayout from './components/layout/AppLayout';
 import ResourcePage from './components/data/ResourcePage';
 import { PageLoader, EmptyState, Button } from './components/ui';
+import ModuleTabs from './components/data/ModuleTabs';
 import * as R from './config/resources';
+import * as M from './config/modules';
 import Login from './pages/Login';
 import { ShieldOff } from 'lucide-react';
 
@@ -32,6 +34,22 @@ const Leaves = lazy(() => import('./pages/Leaves'));
 const PayrollView = lazy(() => import('./pages/PayrollView'));
 const Payslip = lazy(() => import('./pages/Payslip'));
 const MyHR = lazy(() => import('./pages/MyHR'));
+const Planning = lazy(() => import('./pages/Planning'));
+const Approvals = lazy(() => import('./pages/Approvals'));
+const Chat = lazy(() => import('./pages/Chat'));
+const Notices = lazy(() => import('./pages/Notices'));
+const Accounts = lazy(() => import('./pages/Accounts'));
+const DailyReportView = lazy(() => import('./pages/DailyReportView'));
+
+const SITE_TABS = [{ to: '/sites/issues', label: 'Issues & instructions', config: M.siteIssues }, { to: '/sites/handovers', label: 'Handover & closure', config: M.handovers }];
+const QUALITY_TABS = [{ to: '/quality/inspections', label: 'Inspections & tests', config: M.inspections }, { to: '/quality/ncr', label: 'Defects & NCR', config: M.ncrs }, { to: '/quality/checklists', label: 'Checklists', config: M.checklists }];
+const safetyDocs = { ...R.documents, key: 'safety-documents', title: 'Safety documents', params: { category: 'Safety Document' }, defaults: () => ({ category: 'Safety Document' }), columns: [{ key: 'title', label: 'Document' }, { key: 'project.name', label: 'Project' }, { key: 'fileUrl', label: 'File', render: (r) => <a className="text-brand-700 underline" href={r.fileUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Open</a> }, { key: 'version', label: 'Version', type: 'number' }, { key: 'createdAt', label: 'Added', type: 'date' }] };
+const SAFETY_TABS = [
+  ['inspections', 'Inspections', M.safetyInspections], ['incidents', 'Accidents & incidents', M.incidents], ['trainings', 'Training', M.trainings], ['ppe', 'PPE', M.ppe], ['risks', 'Risk assessment', M.risks],
+  ['documents', 'Policy & documents', safetyDocs], ['contacts', 'Emergency contacts', M.contacts],
+].map(([p, label, config]) => ({ to: `/safety/${p}`, label, config }));
+const EQUIPMENT_TABS = [{ to: '/equipment', label: 'Equipment', config: M.equipment }, { to: '/equipment/logs', label: 'Usage, fuel & maintenance', config: M.equipmentLogs }];
+const COMPANY_TABS = [{ to: '/company/branches', label: 'Branches', config: M.branches }, { to: '/company/departments', label: 'Departments', config: M.departments }];
 
 function Guard({ module, children }) {
   const { can } = useAuth();
@@ -59,6 +77,24 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route index element={<Dashboard />} />
           <Route path="workflow" element={<Guard module="pipeline"><Workflow /></Guard>} />
+          <Route path="approvals" element={<Guard module="approvals"><Approvals /></Guard>} />
+          <Route path="chat" element={<Guard module="chat"><Chat /></Guard>} />
+          <Route path="notices" element={<Guard module="notices"><Notices /></Guard>} />
+          <Route path="meetings" element={res(M.meetings)} />
+          <Route path="work-items" element={res(M.workItems)} />
+          <Route path="sites" element={res(M.sites)} />
+          <Route path="sites/:tab" element={<Guard module="siteRecords"><ModuleTabs title="Issues & Handover" description="Problems and instructions on site, and handover of finished work." tabs={SITE_TABS} /></Guard>} />
+          <Route path="planning" element={<Guard module="tasks"><Planning /></Guard>} />
+          <Route path="milestones" element={res(M.milestones)} />
+          <Route path="daily-reports/:id" element={<Guard module="dailyReports"><DailyReportView /></Guard>} />
+          <Route path="quality/:tab" element={<Guard module="quality"><ModuleTabs title="Quality" description="Inspections, concrete and material tests, defects, NCR and checklists." tabs={QUALITY_TABS} /></Guard>} />
+          <Route path="safety/:tab" element={<Guard module="safety"><ModuleTabs title="Safety" description="Inspections, accidents, training, PPE, risks and emergency contacts." tabs={SAFETY_TABS} /></Guard>} />
+          <Route path="equipment" element={<Guard module="equipment"><ModuleTabs title="Equipment" description="Machines, where they are, and what they cost to run." tabs={EQUIPMENT_TABS} /></Guard>} />
+          <Route path="equipment/logs" element={<Guard module="equipmentLogs"><ModuleTabs title="Equipment" description="Machines, where they are, and what they cost to run." tabs={EQUIPMENT_TABS} /></Guard>} />
+          <Route path="finance/notes" element={res(M.notes)} />
+          <Route path="accounts/:tab?" element={<Guard module="accounts"><Accounts /></Guard>} />
+          <Route path="company/:tab" element={<Guard module="company"><ModuleTabs title="Branches & Departments" tabs={COMPANY_TABS} /></Guard>} />
+          <Route path="audit" element={res(M.audit)} />
 
           <Route path="leads" element={<Guard module="leads"><Leads /></Guard>} />
           <Route path="crm/activities" element={res(R.activities)} />

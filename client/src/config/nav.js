@@ -2,7 +2,8 @@ import {
   LayoutDashboard, Workflow, Target, Contact, MapPin, Calculator, FileText, FolderKanban, ListChecks, ClipboardList,
   Sofa, Images, Package, Boxes, ClipboardPlus, Store, Send, ShoppingCart, HardHat, CalendarCheck, Briefcase, Ruler,
   Receipt, Wallet, Banknote, BarChart3, Bell, Users, Settings, MessageSquare, LifeBuoy, IdCard, CalendarClock, CalendarOff,
-  FileSpreadsheet, HandCoins, UserRound,
+  FileSpreadsheet, HandCoins, UserRound, BadgeCheck, BookOpen, Building, CalendarDays, CheckCheck, Flag, GanttChart, KeyRound, ListTree,
+  Megaphone, MessagesSquare, ReceiptText, ShieldCheck, Tractor, TriangleAlert, Building2,
 } from 'lucide-react';
 
 export const NAV = [
@@ -10,7 +11,16 @@ export const NAV = [
     group: 'Overview',
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, module: 'dashboard', end: true },
+      { to: '/approvals', label: 'Approvals', icon: CheckCheck, module: 'approvals' },
       { to: '/workflow', label: 'Business Flow', icon: Workflow, module: 'pipeline' },
+    ],
+  },
+  {
+    group: 'Communication',
+    items: [
+      { to: '/chat', label: 'Messages', icon: MessagesSquare, module: 'chat' },
+      { to: '/notices', label: 'Notice Board', icon: Megaphone, module: 'notices' },
+      { to: '/meetings', label: 'Meetings', icon: CalendarDays, module: 'meetings' },
     ],
   },
   {
@@ -21,6 +31,7 @@ export const NAV = [
       { to: '/clients', label: 'Clients', icon: Contact, module: 'clients' },
       { to: '/site-visits', label: 'Site Visits', icon: MapPin, module: 'siteVisits' },
       { to: '/boq', label: 'BOQ / Estimation', icon: Calculator, module: 'boq' },
+      { to: '/work-items', label: 'Work Item Master', icon: ListTree, module: 'boq' },
       { to: '/quotations', label: 'Quotations', icon: FileText, module: 'quotations' },
     ],
   },
@@ -28,8 +39,15 @@ export const NAV = [
     group: 'Projects',
     items: [
       { to: '/projects', label: 'Projects', icon: FolderKanban, module: 'projects' },
+      { to: '/sites', label: 'Sites', icon: Building2, module: 'sites', end: true },
+      { to: '/planning', label: 'Planning & Gantt', icon: GanttChart, module: 'tasks' },
       { to: '/tasks', label: 'Tasks & Work Plan', icon: ListChecks, module: 'tasks' },
+      { to: '/milestones', label: 'Milestones', icon: Flag, module: 'milestones' },
       { to: '/site-reports', label: 'Daily Site Reports', icon: ClipboardList, module: 'dailyReports' },
+      { to: '/sites/issues', label: 'Issues & Handover', icon: TriangleAlert, module: 'siteRecords' },
+      { to: '/quality/inspections', label: 'Quality', icon: BadgeCheck, module: 'quality', base: '/quality' },
+      { to: '/safety/inspections', label: 'Safety', icon: ShieldCheck, module: 'safety', base: '/safety' },
+      { to: '/equipment', label: 'Equipment', icon: Tractor, module: 'equipment' },
       { to: '/interior', label: 'Interior Design', icon: Sofa, module: 'rooms' },
       { to: '/documents', label: 'Documents & Photos', icon: Images, module: 'documents' },
       { to: '/crm/tickets', label: 'Service & Complaints', icon: LifeBuoy, module: 'tickets' },
@@ -62,6 +80,8 @@ export const NAV = [
       { to: '/finance/bills', label: 'Bills & Invoices', icon: Receipt, module: 'bills' },
       { to: '/finance/payments', label: 'Payments', icon: Wallet, module: 'payments' },
       { to: '/finance/expenses', label: 'Expenses', icon: Banknote, module: 'expenses' },
+      { to: '/finance/notes', label: 'Credit & Debit Notes', icon: ReceiptText, module: 'notes' },
+      { to: '/accounts', label: 'Accounts & Ledger', icon: BookOpen, module: 'accounts' },
     ],
   },
   {
@@ -86,6 +106,8 @@ export const NAV = [
     group: 'Administration',
     items: [
       { to: '/users', label: 'Users & Roles', icon: Users, module: 'users' },
+      { to: '/company/branches', label: 'Branches & Departments', icon: Building, module: 'company' },
+      { to: '/audit', label: 'Audit Log', icon: KeyRound, module: 'audit' },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },

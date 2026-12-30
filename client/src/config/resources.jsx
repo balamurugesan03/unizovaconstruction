@@ -2,11 +2,13 @@ import {
   UserPlus, ArrowRightCircle, CalendarPlus, Calculator, FileText, Send, CheckCircle2, XCircle, Copy, FolderKanban,
   ShoppingCart, PackageCheck, Receipt, BadgeCheck, Wallet, Eye, Ban, Users, Building2, Ruler, Truck, ClipboardList,
   HardHat, Package, Boxes, Banknote, CreditCard, Briefcase, Store, Contact, Target, MapPin, ListChecks, Award,
-  MessageSquare, LifeBuoy, Wrench, IdCard, CalendarOff, HandCoins, FileSpreadsheet, CheckCheck,
+  MessageSquare, LifeBuoy, Wrench, IdCard, CalendarOff, HandCoins, FileSpreadsheet, CheckCheck, GitCompare, GitBranch, Scale,
 } from 'lucide-react';
 import * as C from '../lib/constants';
 import { money, number, fmtDate } from '../lib/format';
 import { Badge, Progress } from '../components/ui';
+import { shareDialog } from '../components/data/Share';
+import { BoqCompare, BoqDocument, RfqCompare, TaskComments, WorkOrderAccount } from '../components/data/Panels';
 
 /* ---------------- shared ref definitions ---------------- */
 const codeName = (o) => (o ? `${o.code ? `${o.code} · ` : ''}${o.name || o.title || ''}` : '');
@@ -27,21 +29,35 @@ export const REF = {
   room: { module: 'rooms', endpoint: '/rooms', label: (o) => o.name },
   quotation: { module: 'quotations', endpoint: '/quotations', label: (o) => `${o.code} v${o.version} · ${o.title}`, sub: (o) => o.client?.name },
   employee: { module: 'employees', endpoint: '/employees', label: codeName, sub: (o) => [o.designation, o.department].filter(Boolean).join(' · ') },
+  site: { module: 'sites', endpoint: '/sites', label: codeName, sub: (o) => o.project?.name, params: (v) => ({ project: v.project || undefined }) },
+  branch: { module: 'company', endpoint: '/branches', label: codeName },
+  equipment: { module: 'equipment', endpoint: '/equipment', label: codeName, sub: (o) => [o.regNo, o.status].filter(Boolean).join(' · ') },
+  workItem: { module: 'boq', endpoint: '/work-items', label: (o) => o.description, sub: (o) => [o.category, o.unit].filter(Boolean).join(' · ') },
+  cashAccount: { module: 'payments', endpoint: '/accounts/cash-bank', lookup: true, label: (o) => o.name },
 };
+const accountField = (extra) => ({ name: 'account', label: 'Cash / bank account', type: 'ref', ref: REF.cashAccount, perm: 'payments', help: 'Blank = default account for the mode', ...extra });
+export const siteField = (extra) => ({ name: 'site', label: 'Site', type: 'ref', ref: REF.site, perm: 'sites', ...extra });
 
-const nameCell = (primary, secondary) => (r) => (
+/** Approve / Reject menu items for a waiting record. Reject always asks for the reason. */
+export const approvalActions = (r, ctx, base, module, waiting) => (waiting && ctx.can(module, 'approve') ? [
+  { label: 'Approve', icon: CheckCircle2, onClick: () => go(ctx, `${base}/${r._id}/approve`, null, 'Approval recorded') },
+  { label: 'Reject', icon: XCircle, onClick: () => ctx.dialog.form(rejectForm(`${base}/${r._id}`, r.code || r.title)) },
+] : []);
+export const rejectForm = (url, name) => ({ title: `Reject ${name || ''}`, url: `${url}/reject`, danger: true, submitLabel: 'Reject', success: 'Rejected', fields: [{ name: 'remarks', label: 'Reason', type: 'textarea', required: true }] });
+
+export const nameCell = (primary, secondary) => (r) => (
   <div className="min-w-0">
     <div className="truncate font-medium text-slate-900 dark:text-white">{primary(r)}</div>
     {secondary && <div className="truncate text-xs text-slate-500">{secondary(r)}</div>}
   </div>
 );
-const projectCol = { key: 'project', label: 'Project', render: (r) => (r.project ? <span className="text-slate-700 dark:text-slate-300">{r.project.code} · {r.project.name}</span> : <span className="text-slate-400">Main Warehouse</span>), hideWhenFixed: true };
-const code = { key: 'code', label: 'Code', type: 'code' };
-const projectField = (extra = {}) => ({ name: 'project', label: 'Project', type: 'ref', ref: REF.project, required: true, ...extra });
-const go = (ctx, url, body, success) => ctx.action.mutate({ url, body, success });
+export const projectCol = { key: 'project', label: 'Project', render: (r) => (r.project ? <span className="text-slate-700 dark:text-slate-300">{r.project.code} · {r.project.name}</span> : <span className="text-slate-400">Main Warehouse</span>), hideWhenFixed: true };
+export const code = { key: 'code', label: 'Code', type: 'code' };
+export const projectField = (extra = {}) => ({ name: 'project', label: 'Project', type: 'ref', ref: REF.project, required: true, ...extra });
+export const go = (ctx, url, body, success) => ctx.action.mutate({ url, body, success });
 
-const lineTotal = (r) => (Number(r.quantity) || 0) * (Number(r.rate) || 0);
-const itemsBase = (extra = []) => [
+export const lineTotal = (r) => (Number(r.quantity) || 0) * (Number(r.rate) || 0);
+export const itemsBase = (extra = []) => [
   { name: 'description', label: 'Description', required: true, width: '40%' },
   ...extra,
   { name: 'unit', label: 'Unit', type: 'select', options: C.UNITS, default: 'Sqft', width: 90 },
@@ -49,7 +65,7 @@ const itemsBase = (extra = []) => [
   { name: 'rate', label: 'Rate', type: 'number', width: 110 },
   { name: 'amount', label: 'Amount', computed: lineTotal, width: 120 },
 ];
-const gstSummary = (v, extra = {}) => {
+export const gstSummary = (v, extra = {}) => {
   const sub = (v.items || []).reduce((s, r) => s + lineTotal(r), 0);
   const disc = (sub * (Number(v.discountPercent) || 0)) / 100;
   const taxable = sub - disc;
@@ -61,6 +77,7 @@ const gstSummary = (v, extra = {}) => {
     { label: `GST (${v.gstPercent || 0}%)`, value: money(gst, true) },
     extra.retention && Number(v.retentionPercent) > 0 && { label: `Retention (${v.retentionPercent}%)`, value: `- ${money(ret, true)}` },
     { label: 'Grand Total', value: money(taxable + gst - ret, true), strong: true },
+    extra.retention && Number(v.tdsPercent) > 0 && { label: `TDS (${v.tdsPercent}%) deducted at payment`, value: `- ${money((sub * Number(v.tdsPercent)) / 100, true)}` },
   ].filter(Boolean);
 };
 
@@ -127,8 +144,10 @@ export const clients = {
     { key: 'createdAt', label: 'Since', type: 'date' },
   ],
   fields: [
+    { name: 'clientType', label: 'Client type', type: 'select', options: ['Individual', 'Company'], default: 'Individual' },
     { name: 'name', label: 'Name', required: true },
     { name: 'company', label: 'Company' },
+    { name: 'contactPerson', label: 'Contact person', showIf: (v) => v.clientType === 'Company' },
     { name: 'phone', label: 'Phone', type: 'tel', required: true },
     { name: 'email', label: 'Email', type: 'email' },
     { name: 'address', label: 'Address', type: 'textarea' },
@@ -142,6 +161,7 @@ export const clients = {
     ctx.can('activities', 'edit') && { label: 'Log call / follow-up', icon: MessageSquare, onClick: () => ctx.nav(`/crm/activities?create=1&client=${r._id}`) },
     { label: 'Schedule site visit', icon: CalendarPlus, onClick: () => ctx.nav(`/site-visits?create=1&client=${r._id}`) },
     { label: 'Prepare BOQ', icon: Calculator, onClick: () => ctx.nav(`/boq?create=1&client=${r._id}`) },
+    { label: 'Send e-mail / WhatsApp', icon: Send, onClick: () => ctx.dialog.show(shareDialog({ email: r.email, phone: r.phone, subject: '', text: `Dear ${r.name},\n\n` })) },
     { label: 'View projects', icon: FolderKanban, onClick: () => ctx.nav(`/projects?client=${r._id}`) },
   ],
 };
@@ -175,13 +195,14 @@ export const siteVisits = {
   ],
 };
 
-const boqItemCost = (r) => (Number(r.quantity) || 0) * ((Number(r.materialRate) || 0) + (Number(r.labourRate) || 0));
+const RATES = ['materialRate', 'labourRate', 'equipmentRate', 'subcontractRate'];
+const boqItemCost = (r) => (Number(r.quantity) || 0) * RATES.reduce((s, k) => s + (Number(r[k]) || 0), 0);
 export const boq = {
   key: 'boq', endpoint: '/boq', module: 'boq', icon: Calculator,
   title: 'BOQ / Estimation', singular: 'BOQ', description: 'Item-wise material & labour estimation with margin — the base for quotations.',
   formWidth: 'max-w-5xl',
   columns: [
-    code,
+    { ...code, render: (r) => <span className="font-mono text-xs font-semibold text-brand-700 dark:text-brand-400">{r.code}{r.version > 1 && <span className="text-slate-400"> v{r.version}</span>}</span> },
     { key: 'title', label: 'Estimate', render: nameCell((r) => r.title, (r) => r.client?.name) },
     { key: 'projectType', label: 'Type', type: 'status' },
     { key: 'materialTotal', label: 'Material', type: 'currency' },
@@ -192,6 +213,7 @@ export const boq = {
     { key: 'status', label: 'Status', type: 'status' },
   ],
   filters: [{ name: 'status', label: 'Status', options: C.BOQ_STATUS }, { name: 'projectType', label: 'Type', options: C.PROJECT_TYPES }],
+  canEditRow: (r) => r.status !== 'Revised',
   fields: [
     { name: 'title', label: 'Estimate title', required: true, span: 2 },
     { name: 'client', label: 'Client', type: 'ref', ref: REF.client },
@@ -201,35 +223,48 @@ export const boq = {
     {
       name: 'items', label: 'Estimate items', type: 'items', itemLabel: 'line',
       columns: [
-        { name: 'area', label: 'Area / Floor', width: 120 },
-        { name: 'description', label: 'Item description', required: true, width: '30%' },
+        { name: 'workItem', label: 'From master', type: 'ref', ref: REF.workItem, placeholder: 'Pick…', width: 120, onSelect: (w) => ({ description: w.description, category: w.category, unit: w.unit, ...Object.fromEntries(RATES.map((k) => [k, w[k]])) }) },
+        { name: 'category', label: 'Category', width: 110 },
+        { name: 'area', label: 'Area / Floor', width: 110 },
+        { name: 'description', label: 'Item description', required: true, width: '22%' },
         { name: 'unit', label: 'Unit', type: 'select', options: C.UNITS, default: 'Sqft', width: 85 },
         { name: 'quantity', label: 'Qty', type: 'number', width: 80 },
-        { name: 'materialRate', label: 'Material rate', type: 'number', width: 105 },
-        { name: 'labourRate', label: 'Labour rate', type: 'number', width: 100 },
+        { name: 'materialRate', label: 'Material rate', type: 'number', width: 95 },
+        { name: 'labourRate', label: 'Labour rate', type: 'number', width: 95 },
+        { name: 'equipmentRate', label: 'Equip. rate', type: 'number', width: 95 },
+        { name: 'subcontractRate', label: 'Subcon. rate', type: 'number', width: 95 },
         { name: 'amount', label: 'Cost', computed: boqItemCost, width: 110 },
       ],
       total: boqItemCost,
     },
     { name: 'otherExpenses', label: 'Other expenses (transport, overheads)', type: 'currency', default: 0 },
     { name: 'profitMargin', label: 'Profit margin', type: 'percent', default: 15 },
-    { name: 'status', label: 'Status', type: 'select', options: C.BOQ_STATUS, default: 'Draft' },
+    { name: 'gstPercent', label: 'GST', type: 'percent', default: 0, help: 'Shown in the BOQ total. The quotation adds its own GST.' },
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
   summary: (v) => {
     const items = v.items || [];
     const mat = items.reduce((s, r) => s + (Number(r.quantity) || 0) * (Number(r.materialRate) || 0), 0);
     const lab = items.reduce((s, r) => s + (Number(r.quantity) || 0) * (Number(r.labourRate) || 0), 0);
-    const cost = mat + lab + (Number(v.otherExpenses) || 0);
+    const of = (k) => items.reduce((s, r) => s + (Number(r.quantity) || 0) * (Number(r[k]) || 0), 0);
+    const cost = mat + lab + of('equipmentRate') + of('subcontractRate') + (Number(v.otherExpenses) || 0);
     const profit = (cost * (Number(v.profitMargin) || 0)) / 100;
+    const gst = ((cost + profit) * (Number(v.gstPercent) || 0)) / 100;
     return [
       { label: 'Material cost', value: money(mat) }, { label: 'Labour cost', value: money(lab) },
+      { label: 'Equipment cost', value: money(of('equipmentRate')) }, { label: 'Subcontractor cost', value: money(of('subcontractRate')) },
       { label: 'Other expenses', value: money(v.otherExpenses || 0) }, { label: 'Total cost', value: money(cost) },
       { label: `Profit (${v.profitMargin || 0}%)`, value: money(profit) }, { label: 'Quotation value (pre-GST)', value: money(cost + profit), strong: true },
-    ];
+      gst > 0 && { label: `With GST (${v.gstPercent}%)`, value: money(cost + profit + gst) },
+    ].filter(Boolean);
   },
   rowActions: (r, ctx) => [
-    { label: 'Create quotation', icon: FileText, onClick: () => ctx.action.mutate({ url: `/boq/${r._id}/quotation`, success: 'Quotation created' }, { onSuccess: (q) => ctx.nav(`/quotations/${q._id}`) }) },
+    { label: 'View / PDF', icon: Eye, onClick: () => ctx.dialog.show({ title: r.code, size: 'xl', render: () => <BoqDocument id={r._id} /> }) },
+    ['Draft', 'Final', 'Rejected'].includes(r.status) && ctx.can('boq', 'edit') && { label: 'Submit for approval', icon: Send, onClick: () => go(ctx, `/boq/${r._id}/submit`, null, 'Sent for approval') },
+    ...approvalActions(r, ctx, '/boq', 'boq', r.status === 'Submitted'),
+    r.status !== 'Revised' && ctx.can('boq', 'create') && { label: 'New revision', icon: GitBranch, onClick: () => go(ctx, `/boq/${r._id}/revise`, null, 'New version created') },
+    r.version > 1 && { label: 'Compare versions', icon: GitCompare, onClick: () => ctx.dialog.show({ title: `Versions of ${r.baseCode}`, size: 'xl', render: () => <BoqCompare baseCode={r.baseCode} /> }) },
+    r.status !== 'Revised' && ctx.can('quotations', 'create') && { label: 'Create quotation', icon: FileText, onClick: () => ctx.action.mutate({ url: `/boq/${r._id}/quotation`, success: 'Quotation created' }, { onSuccess: (q) => ctx.nav(`/quotations/${q._id}`) }) },
   ],
 };
 
@@ -256,7 +291,7 @@ export const quotations = {
     { name: 'siteAddress', label: 'Site address', span: 2 },
     { name: 'items', label: 'Quotation items', type: 'items', columns: itemsBase([{ name: 'area', label: 'Area', width: 120 }]), total: lineTotal },
     { name: 'discountPercent', label: 'Discount', type: 'percent', default: 0 },
-    { name: 'gstPercent', label: 'GST', type: 'percent', default: 18 },
+    { name: 'gstPercent', label: 'GST', type: 'percent', default: () => C.DEFAULTS.gst },
     { name: 'validUntil', label: 'Valid until', type: 'date' },
     { name: 'terms', label: 'Terms & conditions', type: 'textarea', rows: 4 },
   ],
@@ -360,10 +395,11 @@ export const projects = {
     { key: 'manager.name', label: 'Manager' },
     { key: 'endDate', label: 'Due', type: 'date' },
     { key: 'contractValue', label: 'Value', type: 'currency' },
+    { key: 'priority', label: 'Priority', type: 'status' },
     { key: 'progress', label: 'Progress', type: 'progress' },
     { key: 'status', label: 'Status', type: 'status' },
   ],
-  filters: [{ name: 'status', label: 'Status', options: C.PROJECT_STATUS }, { name: 'projectType', label: 'Type', options: C.PROJECT_TYPES }],
+  filters: [{ name: 'status', label: 'Status', options: C.PROJECT_STATUS }, { name: 'projectType', label: 'Type', options: C.PROJECT_TYPES }, { name: 'priority', label: 'Priority', options: C.PRIORITIES }, { name: 'branch', label: 'Branch', ref: REF.branch }],
   onRowClick: (r, ctx) => ctx.nav(`/projects/${r._id}`),
   fields: [
     { name: 'name', label: 'Project name', required: true, span: 2, section: 'Project' },
@@ -372,12 +408,15 @@ export const projects = {
     { name: 'siteAddress', label: 'Site address', span: 2, section: 'Project' },
     { name: 'city', label: 'City', section: 'Project' },
     { name: 'status', label: 'Status', type: 'select', options: C.PROJECT_STATUS, default: 'Planning', section: 'Project' },
+    { name: 'priority', label: 'Priority', type: 'select', options: C.PRIORITIES, default: 'Medium', section: 'Project' },
+    { name: 'branch', label: 'Branch', type: 'ref', ref: REF.branch, perm: 'company', section: 'Project' },
     { name: 'startDate', label: 'Start date', type: 'date', section: 'Schedule & Budget' },
     { name: 'endDate', label: 'Expected end date', type: 'date', section: 'Schedule & Budget' },
     { name: 'contractValue', label: 'Contract value (client)', type: 'currency', section: 'Schedule & Budget' },
     { name: 'budget', label: 'Cost budget', type: 'currency', section: 'Schedule & Budget' },
     { name: 'manager', label: 'Project manager', type: 'ref', ref: { ...REF.staff, params: { role: 'Project Manager,Admin,Super Admin' } }, section: 'Team' },
-    { name: 'team', label: 'Team members', type: 'multiref', ref: REF.staff, section: 'Team' },
+    { name: 'engineer', label: 'Site engineer', type: 'ref', ref: { ...REF.staff, params: { role: 'Site Engineer,Site Supervisor' } }, section: 'Team' },
+    { name: 'team', label: 'Team members', type: 'multiref', ref: REF.staff, section: 'Team', span: 2 },
     { name: 'description', label: 'Description', type: 'textarea', section: 'Team' },
   ],
   afterCreate: (p, ctx) => ctx.nav(`/projects/${p._id}`),
@@ -388,7 +427,7 @@ export const tasks = {
   title: 'Tasks', singular: 'Task', description: 'Floor/area-wise work plan with owners, priorities and dependencies.',
   columns: [
     code,
-    { key: 'title', label: 'Task', render: nameCell((r) => r.title, (r) => [r.area, r.dependsOn?.length ? `Depends on ${r.dependsOn.map((d) => d.code).join(', ')}` : null].filter(Boolean).join(' · ')) },
+    { key: 'title', label: 'Task', render: nameCell((r) => r.title, (r) => [r.parent && `Under ${r.parent.code}`, r.area, r.dependsOn?.length ? `Depends on ${r.dependsOn.map((d) => d.code).join(', ')}` : null].filter(Boolean).join(' · ')) },
     { ...projectCol },
     { key: 'assignedTo.name', label: 'Assignee' },
     { key: 'dueDate', label: 'Due', render: (r) => <span className={r.dueDate && new Date(r.dueDate) < new Date(new Date().toDateString()) && r.status !== 'Done' ? 'font-medium text-red-600' : ''}>{fmtDate(r.dueDate)}</span> },
@@ -412,12 +451,22 @@ export const tasks = {
     { name: 'dueDate', label: 'Due date', type: 'date' },
     { name: 'status', label: 'Status', type: 'select', options: C.TASK_STATUS, default: 'To Do' },
     { name: 'progress', label: 'Progress', type: 'percent', default: 0, min: 0, max: 100 },
+    { name: 'parent', label: 'Subtask of', type: 'ref', ref: { ...REF.task, params: (v) => ({ project: v.project }) } },
+    { name: 'delayReason', label: 'Reason for delay / date change', help: 'Saved with every change of the due date' },
     { name: 'dependsOn', label: 'Depends on', type: 'multiref', ref: { ...REF.task, params: (v) => ({ project: v.project }) }, span: 2, help: 'Task cannot start until these are done' },
     { name: 'description', label: 'Description', type: 'textarea' },
   ],
   rowActions: (r, ctx) => [
     r.status === 'To Do' && ctx.can('tasks', 'edit') && { label: 'Start task', icon: ArrowRightCircle, onClick: () => ctx.action.mutate({ url: `/tasks/${r._id}`, method: 'put', body: { status: 'In Progress' }, success: 'Task started' }) },
     r.status !== 'Done' && ctx.can('tasks', 'edit') && { label: 'Mark done', icon: CheckCircle2, onClick: () => ctx.action.mutate({ url: `/tasks/${r._id}`, method: 'put', body: { status: 'Done' }, success: 'Task completed' }) },
+    r.status !== 'Done' && ctx.can('tasks', 'edit') && {
+      label: 'Reschedule', icon: CalendarPlus, onClick: () => ctx.dialog.form({
+        title: `Reschedule ${r.title}`, url: `/tasks/${r._id}`, method: 'put', success: 'Task rescheduled', defaults: { startDate: r.startDate, dueDate: r.dueDate },
+        fields: [{ name: 'startDate', label: 'Start date', type: 'date' }, { name: 'dueDate', label: 'New due date', type: 'date', required: true }, { name: 'delayReason', label: 'Reason', type: 'textarea', required: true }],
+      }),
+    },
+    ctx.can('tasks', 'create') && { label: 'Add subtask', icon: ListChecks, onClick: () => ctx.nav(`/tasks?create=1&project=${r.project?._id}&parent=${r._id}`) },
+    { label: 'Comments & date changes', icon: MessageSquare, onClick: () => ctx.dialog.show({ title: r.title, render: () => <TaskComments task={r} /> }) },
   ],
 };
 
@@ -434,20 +483,45 @@ export const dailyReports = {
     { key: 'submittedBy.name', label: 'By' },
     { key: 'status', label: 'Status', type: 'status' },
   ],
-  filters: [{ name: 'project', label: 'Project', ref: REF.project }, { name: 'status', label: 'Status', options: ['Submitted', 'Reviewed'] }],
+  filters: [{ name: 'project', label: 'Project', ref: REF.project }, { name: 'site', label: 'Site', ref: REF.site }, { name: 'status', label: 'Status', options: ['Submitted', 'Reviewed', 'Rejected'] }],
+  dateFilter: 'Date', formWidth: 'max-w-4xl',
+  onRowClick: (r, ctx) => ctx.nav(`/daily-reports/${r._id}`),
+  rowActions: (r, ctx) => [
+    { label: 'Open / PDF', icon: Eye, onClick: () => ctx.nav(`/daily-reports/${r._id}`) },
+    ...approvalActions(r, ctx, '/daily-reports', 'dailyReports', r.status === 'Submitted'),
+  ],
   defaults: () => ({ date: new Date().toISOString() }),
   fields: [
     projectField(),
+    siteField(),
     { name: 'date', label: 'Date', type: 'date', required: true },
     { name: 'weather', label: 'Weather', type: 'select', options: ['Clear', 'Cloudy', 'Rainy', 'Hot'], default: 'Clear' },
     { name: 'labourCount', label: 'Labour on site', type: 'number' },
     { name: 'workDone', label: 'Work completed today', type: 'textarea', required: true },
     { name: 'workPending', label: 'Work pending', type: 'textarea' },
-    { name: 'materialsUsed', label: 'Materials used', type: 'textarea', rows: 2 },
+    {
+      name: 'workItems', label: 'Work done by quantity', type: 'items', itemLabel: 'work item',
+      columns: [
+        { name: 'description', label: 'Work', required: true, width: '34%' }, { name: 'unit', label: 'Unit', type: 'select', options: C.UNITS, default: 'Sqft', width: 90 },
+        { name: 'planned', label: 'Planned', type: 'number', width: 90 }, { name: 'completed', label: 'Completed', type: 'number', width: 90 },
+        { name: 'pending', label: 'Pending', computed: (r) => Math.max(0, (Number(r.planned) || 0) - (Number(r.completed) || 0)), format: 'number', width: 80 },
+        { name: 'labour', label: 'Labour', type: 'number', width: 80 },
+      ],
+    },
+    {
+      name: 'consumption', label: 'Materials consumed (taken from the site stock)', type: 'items', itemLabel: 'material', perm: 'stock',
+      columns: [{ name: 'material', label: 'Material', type: 'ref', ref: REF.material, required: true, width: '65%' }, { name: 'quantity', label: 'Quantity', type: 'number', width: 130 }],
+    },
+    {
+      name: 'equipmentUsed', label: 'Equipment used (adds to the running hours)', type: 'items', itemLabel: 'equipment', perm: 'equipment',
+      columns: [{ name: 'equipment', label: 'Equipment', type: 'ref', ref: REF.equipment, required: true, width: '65%' }, { name: 'hours', label: 'Hours', type: 'number', width: 130 }],
+    },
+    { name: 'materialsUsed', label: 'Other materials used (note)', type: 'textarea', rows: 2 },
     { name: 'instructions', label: 'Site instructions', type: 'textarea', rows: 2 },
     { name: 'issues', label: 'Issues / hindrances', type: 'textarea', rows: 2 },
+    { name: 'delayReason', label: 'Reason for delay', type: 'textarea', rows: 2 },
+    { name: 'engineerRemarks', label: 'Engineer remarks', type: 'textarea', rows: 2 },
     { name: 'progress', label: 'Overall progress', type: 'percent', min: 0, max: 100, help: 'Leave blank to use current project progress' },
-    { name: 'status', label: 'Status', type: 'select', options: ['Submitted', 'Reviewed'], default: 'Submitted' },
     { name: 'photos', label: 'Site photos / videos', type: 'files' },
   ],
 };
@@ -492,6 +566,7 @@ export const documents = {
     { name: 'title', label: 'Title', required: true },
     { name: 'category', label: 'Category', type: 'select', options: C.DOCUMENT_CATEGORIES, default: 'Site Photo' },
     projectField({ required: false }),
+    siteField(),
     { name: 'room', label: 'Room (interior)', type: 'ref', ref: { ...REF.room, params: (v) => ({ project: v.project }) } },
     { name: 'notes', label: 'Notes', type: 'textarea' },
     { name: 'fileName', hidden: true }, { name: 'mimeType', hidden: true }, { name: 'size', hidden: true },
@@ -523,11 +598,14 @@ export const materials = {
     { name: 'minStock', label: 'Minimum stock (alert level)', type: 'number' },
     { name: 'brand', label: 'Brand' },
     { name: 'hsn', label: 'HSN code' },
+    { name: 'suppliers', label: 'Suppliers', type: 'multiref', ref: REF.vendor, perm: 'vendors', span: 2 },
     { name: 'description', label: 'Description', type: 'textarea' },
   ],
 };
 
-const STOCK_LOC = { ...REF.project, nullLabel: 'Main Warehouse' };
+export const STOCK_LOC = { ...REF.project, nullLabel: 'Main Warehouse' };
+const STOCK_OUT = ['Consumption', 'Wastage', 'Transfer', 'Damage', 'Purchase Return', 'Adjustment Out'];
+const STOCK_IN = ['Receipt', 'Return', 'Transfer', 'Adjustment In'];
 export const stockTxns = {
   key: 'stock-transactions', endpoint: '/stock/transactions', module: 'stock', icon: Boxes,
   title: 'Stock Movements', singular: 'Stock Movement', createLabel: 'Record movement', deletable: true,
@@ -537,22 +615,26 @@ export const stockTxns = {
     { key: 'type', label: 'Type', type: 'status' },
     { key: 'material', label: 'Material', render: nameCell((r) => r.material?.name, (r) => r.material?.code) },
     { key: 'quantity', label: 'Qty', render: (r) => <span className="tabular-nums">{number(r.quantity)} {r.material?.unit}</span>, align: 'right' },
-    { key: 'from', label: 'From', render: (r) => (['Consumption', 'Wastage', 'Transfer'].includes(r.type) ? r.fromProject?.name || 'Main Warehouse' : '—') },
-    { key: 'to', label: 'To', render: (r) => (['Receipt', 'Return', 'Transfer'].includes(r.type) ? r.toProject?.name || 'Main Warehouse' : '—') },
-    { key: 'value', label: 'Value', type: 'currency' },
+    { key: 'from', label: 'From', render: (r) => (STOCK_OUT.includes(r.type) ? r.fromProject?.name || 'Main Warehouse' : '—'), exportValue: (r) => (STOCK_OUT.includes(r.type) ? r.fromProject?.name || 'Main Warehouse' : '') },
+    { key: 'to', label: 'To', render: (r) => (STOCK_IN.includes(r.type) ? r.toProject?.name || 'Main Warehouse' : '—'), exportValue: (r) => (STOCK_IN.includes(r.type) ? r.toProject?.name || 'Main Warehouse' : '') },
+    { key: 'batchNo', label: 'Batch' },
+    { key: 'value', label: 'Value', type: 'currency', sort: false },
     { key: 'remarks', label: 'Remarks' },
   ],
   filters: [{ name: 'type', label: 'Type', options: C.STOCK_TXN_TYPES }, { name: 'material', label: 'Material', ref: REF.material }],
+  dateFilter: 'Date', updatable: false,
   canEditRow: () => true,
   defaults: () => ({ date: new Date().toISOString(), type: 'Consumption' }),
   fields: [
-    { name: 'type', label: 'Movement type', type: 'select', options: C.STOCK_TXN_TYPES, required: true },
+    { name: 'type', label: 'Movement type', type: 'select', options: C.STOCK_TXN_TYPES.filter((t) => t !== 'Purchase Return'), required: true, help: 'Consumption = material issue' },
     { name: 'date', label: 'Date', type: 'date' },
     { name: 'material', label: 'Material', type: 'ref', ref: REF.material, required: true, span: 2 },
     { name: 'quantity', label: 'Quantity', type: 'number', required: true },
     { name: 'rate', label: 'Rate (blank = standard rate)', type: 'currency' },
-    { name: 'fromProject', label: 'From location', type: 'ref', ref: STOCK_LOC, default: null, showIf: (v) => ['Consumption', 'Wastage', 'Transfer'].includes(v.type) },
-    { name: 'toProject', label: 'To location', type: 'ref', ref: STOCK_LOC, default: null, showIf: (v) => ['Receipt', 'Return', 'Transfer'].includes(v.type) },
+    { name: 'fromProject', label: 'From location', type: 'ref', ref: STOCK_LOC, default: null, showIf: (v) => STOCK_OUT.includes(v.type) },
+    { name: 'toProject', label: 'To location', type: 'ref', ref: STOCK_LOC, default: null, showIf: (v) => STOCK_IN.includes(v.type) },
+    { name: 'batchNo', label: 'Batch no.' },
+    { name: 'expiryDate', label: 'Expiry date', type: 'date', showIf: (v) => STOCK_IN.includes(v.type) },
     { name: 'remarks', label: 'Remarks', type: 'textarea', rows: 2 },
   ],
 };
@@ -584,8 +666,7 @@ export const materialRequests = {
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
   rowActions: (r, ctx) => [
-    r.status === 'Pending' && ctx.can('materialRequests', 'edit') && { label: 'Approve', icon: CheckCircle2, onClick: () => go(ctx, `/material-requests/${r._id}/status`, { status: 'Approved' }, 'Request approved') },
-    r.status === 'Pending' && ctx.can('materialRequests', 'edit') && { label: 'Reject', icon: XCircle, onClick: () => go(ctx, `/material-requests/${r._id}/status`, { status: 'Rejected' }, 'Request rejected') },
+    ...approvalActions(r, ctx, '/material-requests', 'materialRequests', r.status === 'Pending'),
     r.status === 'Approved' && ctx.can('purchaseOrders', 'edit') && { label: 'Raise purchase order', icon: ShoppingCart, onClick: () => ctx.openPo?.(r) },
   ],
 };
@@ -647,10 +728,13 @@ export const rfqs = {
       ],
     },
   ],
-  rowActions: (r, ctx) => (r.status !== 'Closed' ? (r.responses || []).filter((x) => x.vendor).map((x) => ({
+  rowActions: (r, ctx) => [
+    r.responses?.length > 0 && { label: 'Compare quotes', icon: Scale, onClick: () => ctx.dialog.show({ title: `Quotes for ${r.title}`, render: (close) => <RfqCompare rfq={r} close={close} /> }) },
+    ...(r.status !== 'Closed' && ctx.can('rfqs', 'edit') ? (r.responses || []).filter((x) => x.vendor).map((x) => ({
     label: `Award to ${x.vendor.name}`, icon: Award,
     onClick: () => ctx.action.mutate({ url: `/rfqs/${r._id}/award`, body: { vendor: x.vendor._id }, success: 'Awarded – draft PO created' }, { onSuccess: (po) => ctx.nav(`/purchase/orders/${po._id}`) }),
-  })) : []),
+    })) : []),
+  ],
 };
 
 export const purchaseOrders = {
@@ -667,8 +751,11 @@ export const purchaseOrders = {
     { key: 'status', label: 'Status', type: 'status' },
   ],
   filters: [{ name: 'status', label: 'Status', options: C.PO_STATUS }, { name: 'vendor', label: 'Vendor', ref: REF.vendor }],
+  dateFilter: 'Order date',
   onRowClick: (r, ctx) => ctx.nav(`/purchase/orders/${r._id}`),
-  canEditRow: (r) => r.status === 'Draft',
+  canEditRow: (r) => ['Draft', 'Approved'].includes(r.status),
+  formDescription: 'An approved order goes back for approval when it is changed.',
+  rowActions: (r, ctx) => approvalActions(r, ctx, '/purchase-orders', 'purchaseOrders', r.status === 'Draft'),
   fields: [
     { name: 'vendor', label: 'Vendor', type: 'ref', ref: REF.vendor, required: true },
     { name: 'project', label: 'Deliver to', type: 'ref', ref: STOCK_LOC, default: null },
@@ -684,7 +771,7 @@ export const purchaseOrders = {
       ],
       total: lineTotal,
     },
-    { name: 'gstPercent', label: 'GST', type: 'percent', default: 18 },
+    { name: 'gstPercent', label: 'GST', type: 'percent', default: () => C.DEFAULTS.gst },
     { name: 'notes', label: 'Notes / terms', type: 'textarea' },
   ],
   summary: (v) => gstSummary(v),
@@ -701,6 +788,7 @@ export const workers = {
     code,
     { key: 'name', label: 'Worker', render: nameCell((r) => r.name, (r) => r.phone) },
     { key: 'trade', label: 'Trade' },
+    { key: 'group', label: 'Group' },
     { key: 'skillType', label: 'Skill', type: 'status' },
     { key: 'dailyWage', label: 'Daily Wage', type: 'currency' },
     { key: 'otRate', label: 'OT / hr', type: 'currency' },
@@ -718,6 +806,7 @@ export const workers = {
     { name: 'phone', label: 'Phone', type: 'tel' },
     { name: 'trade', label: 'Trade', type: 'select', options: C.TRADES, default: 'Helper' },
     { name: 'skillType', label: 'Skill type', type: 'select', options: C.SKILL_TYPES, default: 'Skilled' },
+    { name: 'group', label: 'Labour group / gang', placeholder: 'e.g. Murugan mason gang' },
     { name: 'dailyWage', label: 'Daily wage', type: 'currency', required: true },
     { name: 'otRate', label: 'OT rate / hour', type: 'currency' },
     { name: 'currentProject', label: 'Current site', type: 'ref', ref: REF.project },
@@ -725,6 +814,9 @@ export const workers = {
     { name: 'idProof', label: 'ID proof no.' },
     { name: 'active', label: 'Active', type: 'checkbox', default: true },
     { name: 'address', label: 'Address', type: 'textarea' },
+  ],
+  rowActions: (r, ctx) => [
+    ctx.can('payments', 'create') && { label: 'Give wage advance', icon: HandCoins, onClick: () => ctx.nav(`/finance/payments?create=1&category=Labour Advance&worker=${r._id}${r.currentProject ? `&project=${r.currentProject._id}` : ''}`) },
   ],
 };
 
@@ -779,10 +871,16 @@ export const workOrders = {
     { name: 'scope', label: 'Scope of work', type: 'textarea' },
     { name: 'items', label: 'Rate items (contract amount auto-calculated)', type: 'items', columns: itemsBase(), total: lineTotal },
     { name: 'contractAmount', label: 'Lump-sum contract amount', type: 'currency', help: 'Used only when no rate items are entered' },
+    { name: 'retentionPercent', label: 'Retention on bills', type: 'percent', default: 5 },
     { name: 'progress', label: 'Progress', type: 'percent', default: 0 },
     { name: 'status', label: 'Status', type: 'select', options: C.WORK_ORDER_STATUS, default: 'Active' },
+    { name: 'agreement', label: 'Signed agreement', type: 'file' },
+    { name: 'terms', label: 'Terms & conditions', type: 'textarea' },
   ],
   rowActions: (r, ctx) => [
+    { label: 'Account & settlement', icon: Wallet, onClick: () => ctx.dialog.show({ title: `${r.code} · ${r.title}`, render: (close) => <WorkOrderAccount wo={r} close={close} /> }) },
+    r.agreement && { label: 'Open agreement', icon: FileText, onClick: () => window.open(r.agreement, '_blank', 'noopener') },
+    !r.settledAt && ctx.can('payments', 'create') && { label: 'Pay advance', icon: HandCoins, onClick: () => ctx.nav(`/finance/payments?create=1&category=Contractor Payment&subcontractor=${r.subcontractor?._id}&workOrder=${r._id}&project=${r.project?._id}`) },
     { label: 'Record measurement', icon: Ruler, onClick: () => ctx.nav(`/measurements?create=1&workOrder=${r._id}&project=${r.project?._id}&measurementType=Contractor`) },
   ],
 };
@@ -850,6 +948,7 @@ export const bills = {
     code,
     { key: 'billDate', label: 'Date', type: 'date' },
     { key: 'billType', label: 'Type', type: 'status' },
+    { key: 'kind', label: 'Kind' },
     { key: 'party', label: 'Party', render: nameCell((r) => r.client?.name || r.vendor?.name || r.subcontractor?.name || '—', (r) => r.partyInvoiceNo && `Ref ${r.partyInvoiceNo}`), exportValue: (r) => r.client?.name || r.vendor?.name || r.subcontractor?.name },
     { ...projectCol, render: (r) => r.project?.name || '—' },
     { key: 'total', label: 'Total', type: 'currency' },
@@ -859,14 +958,18 @@ export const bills = {
   ],
   filters: [
     { name: 'billType', label: 'Type', options: C.BILL_TYPES },
+    { name: 'kind', label: 'Kinds', options: C.BILL_KINDS },
     { name: 'status', label: 'Status', options: C.BILL_STATUS },
     { name: 'project', label: 'Project', ref: REF.project },
   ],
   onRowClick: (r, ctx) => ctx.nav(`/finance/bills/${r._id}`),
-  canEditRow: (r) => r.paidAmount === 0,
+  dateFilter: 'Bill date',
+  canEditRow: (r) => r.paidAmount === 0 && r.status !== 'Cancelled',
+  rowActions: (r, ctx) => approvalActions(r, ctx, '/bills', 'bills', r.status === 'Draft' && r.kind !== 'Proforma'),
   defaults: () => ({ billDate: new Date().toISOString(), billType: 'Client' }),
   fields: [
     { name: 'billType', label: 'Bill type', type: 'select', options: [{ value: 'Client', label: 'Client invoice (sales)' }, { value: 'Vendor', label: 'Vendor purchase invoice' }, { value: 'Contractor', label: 'Contractor bill' }], required: true },
+    { name: 'kind', label: 'Invoice kind', type: 'select', options: C.BILL_KINDS.filter((k) => k !== 'Retention Release'), default: 'Tax Invoice', showIf: (v) => v.billType === 'Client', help: 'A proforma is not posted to the accounts until it is converted' },
     projectField({ required: false, help: 'For client invoices pick a project or a client' }),
     { name: 'client', label: 'Client', type: 'ref', ref: REF.client, showIf: (v) => v.billType === 'Client', help: 'Auto-filled from project if blank' },
     { name: 'vendor', label: 'Vendor', type: 'ref', ref: REF.vendor, showIf: (v) => v.billType === 'Vendor', required: true },
@@ -875,8 +978,9 @@ export const bills = {
     { name: 'billDate', label: 'Bill date', type: 'date' },
     { name: 'dueDate', label: 'Due date', type: 'date' },
     { name: 'items', label: 'Bill items', type: 'items', columns: itemsBase(), total: lineTotal },
-    { name: 'gstPercent', label: 'GST', type: 'percent', default: 18 },
+    { name: 'gstPercent', label: 'GST', type: 'percent', default: () => C.DEFAULTS.gst },
     { name: 'retentionPercent', label: 'Retention', type: 'percent', default: 0 },
+    { name: 'tdsPercent', label: 'TDS', type: 'percent', default: () => C.DEFAULTS.tds, help: 'Deducted by the payer; lowers the balance, not the bill value' },
     { name: 'status', label: 'Status', type: 'select', options: ['Draft', 'Issued', 'Cancelled'], default: 'Issued' },
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
@@ -902,6 +1006,7 @@ export const payments = {
     { name: 'category', label: 'Category', options: C.PAYMENT_CATEGORIES },
     { name: 'mode', label: 'Mode', options: C.PAYMENT_MODES },
   ],
+  dateFilter: 'Date',
   defaults: () => ({ date: new Date().toISOString(), category: 'Client Receipt' }),
   fields: [
     { name: 'category', label: 'Category', type: 'select', options: C.PAYMENT_CATEGORIES, required: true },
@@ -917,10 +1022,14 @@ export const payments = {
     },
     projectField({ required: false }),
     { name: 'client', label: 'Client', type: 'ref', ref: REF.client, showIf: (v) => ['Client Advance', 'Other Income'].includes(v.category) && !v.bill },
-    { name: 'worker', label: 'Worker', type: 'ref', ref: REF.worker, showIf: (v) => v.category === 'Labour Wages' },
+    { name: 'worker', label: 'Worker', type: 'ref', ref: REF.worker, showIf: (v) => ['Labour Wages', 'Labour Advance'].includes(v.category), required: true, help: 'Advances are recovered in Attendance → Wage settlement' },
+    { name: 'subcontractor', label: 'Subcontractor', type: 'ref', ref: REF.subcontractor, showIf: (v) => v.category === 'Contractor Payment' && !v.bill },
+    { name: 'workOrder', label: 'Advance on work order', type: 'ref', ref: { ...REF.workOrder, params: (v) => ({ subcontractor: v.subcontractor || undefined }) }, showIf: (v) => v.category === 'Contractor Payment' && !v.bill, help: 'Set off in the final settlement' },
+    { name: 'vendor', label: 'Vendor', type: 'ref', ref: REF.vendor, showIf: (v) => v.category === 'Vendor Payment' && !v.bill },
     { name: 'employee', label: 'Employee', type: 'ref', ref: REF.employee, showIf: (v) => ['Salary', 'Salary Advance'].includes(v.category), help: 'Salaries are normally paid from Payroll, advances from Salary Advances' },
     { name: 'amount', label: 'Amount', type: 'currency', required: true },
     { name: 'mode', label: 'Mode', type: 'select', options: C.PAYMENT_MODES, default: 'Bank Transfer' },
+    accountField(),
     { name: 'reference', label: 'Reference / UTR / Cheque no.' },
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
@@ -938,17 +1047,37 @@ export const expenses = {
     { key: 'paidTo', label: 'Paid to' },
     { key: 'mode', label: 'Mode' },
     { key: 'amount', label: 'Amount', type: 'currency' },
+    { key: 'approvalStatus', label: 'Status', exportValue: (r) => (r.reimbursedAt ? 'Reimbursed' : r.approvalStatus || 'Approved'), render: (r) => <Badge tone={{ Pending: 'amber', Rejected: 'red' }[r.approvalStatus] || (r.reimbursable && !r.reimbursedAt ? 'blue' : 'green')} dot>{r.reimbursedAt ? 'Reimbursed' : r.reimbursable && r.approvalStatus === 'Approved' ? `To pay ${r.employee?.name || ''}` : r.approvalStatus || 'Approved'}</Badge> },
   ],
-  filters: [{ name: 'project', label: 'Project', ref: REF.project }, { name: 'category', label: 'Category', options: C.EXPENSE_CATEGORIES }],
+  filters: [
+    { name: 'project', label: 'Project', ref: REF.project }, { name: 'site', label: 'Site', ref: REF.site }, { name: 'category', label: 'Category', options: C.EXPENSE_CATEGORIES },
+    { name: 'approvalStatus', label: 'Status', options: ['Pending', 'Approved', 'Rejected'] },
+  ],
+  dateFilter: 'Date',
+  canEditRow: (r) => !r.reimbursedAt && !r.equipmentLog,
+  rowActions: (r, ctx) => [
+    ...approvalActions(r, ctx, '/expenses', 'expenses', r.approvalStatus === 'Pending'),
+    r.reimbursable && !r.reimbursedAt && r.approvalStatus === 'Approved' && ctx.can('payments', 'create') && {
+      label: 'Reimburse employee', icon: HandCoins, onClick: () => ctx.dialog.form({
+        title: `Reimburse ${r.employee?.name}`, description: money(r.amount, true), url: `/expenses/${r._id}/reimburse`, success: 'Reimbursed', submitLabel: 'Mark paid', defaults: { date: new Date().toISOString() },
+        fields: [{ name: 'date', label: 'Paid on', type: 'date' }, { name: 'mode', label: 'Mode', type: 'select', options: C.PAYMENT_MODES, default: 'Bank Transfer' }, accountField({ span: 2 })],
+      }),
+    },
+    r.receipt && { label: 'Open receipt', icon: Receipt, onClick: () => window.open(r.receipt, '_blank', 'noopener') },
+  ],
   defaults: () => ({ date: new Date().toISOString() }),
   fields: [
     projectField({ required: false }),
+    siteField(),
     { name: 'category', label: 'Category', type: 'select', options: C.EXPENSE_CATEGORIES, default: 'Site Expense' },
     { name: 'description', label: 'Description', required: true, span: 2 },
     { name: 'amount', label: 'Amount', type: 'currency', required: true },
     { name: 'date', label: 'Date', type: 'date' },
     { name: 'paidTo', label: 'Paid to' },
     { name: 'mode', label: 'Mode', type: 'select', options: C.PAYMENT_MODES, default: 'Cash' },
+    accountField({ showIf: (v) => !v.reimbursable }),
+    { name: 'reimbursable', label: 'Paid by an employee', type: 'checkbox', checkboxLabel: 'Reimburse the employee', default: false, perm: 'employees' },
+    { name: 'employee', label: 'Employee', type: 'ref', ref: REF.employee, showIf: (v) => v.reimbursable, required: true, perm: 'employees' },
     { name: 'receipt', label: 'Receipt', type: 'file', span: 2 },
   ],
 };
@@ -966,7 +1095,7 @@ export const employees = {
     { key: 'designation', label: 'Designation', render: nameCell((r) => r.designation || '—', (r) => r.department) },
     { key: 'reportingTo.name', label: 'Reports to' },
     { key: 'joiningDate', label: 'Joined', type: 'date' },
-    { key: 'gross', label: 'Gross / month', type: 'currency' },
+    { key: 'gross', label: 'Gross / month', type: 'currency', sort: false },
     { key: 'user', label: 'Login', render: (r) => (r.user ? <Badge tone="blue">{r.user.role}</Badge> : <span className="text-slate-400">—</span>), exportValue: (r) => r.user?.email },
     { key: 'status', label: 'Status', type: 'status' },
   ],
@@ -981,6 +1110,7 @@ export const employees = {
     { name: 'address', label: 'Address', type: 'textarea', rows: 2, section: 'Personal' },
     { name: 'department', label: 'Department', type: 'select', options: C.DEPARTMENTS, default: 'Projects', section: 'Job' },
     { name: 'designation', label: 'Designation', section: 'Job' },
+    { name: 'branch', label: 'Branch', type: 'ref', ref: REF.branch, perm: 'company', section: 'Job' },
     { name: 'joiningDate', label: 'Date of joining', type: 'date', section: 'Job' },
     { name: 'reportingTo', label: 'Reports to', type: 'ref', ref: REF.employee, help: 'Approves this employee’s leave', section: 'Job' },
     { name: 'user', label: 'Linked login', type: 'ref', ref: REF.staff, help: 'Lets the employee apply for leave and see payslips', section: 'Job' },
@@ -999,6 +1129,7 @@ export const employees = {
     { name: 'bankName', label: 'Bank', section: 'Statutory & bank' },
     { name: 'bankAccount', label: 'Account no.', section: 'Statutory & bank' },
     { name: 'ifsc', label: 'IFSC', section: 'Statutory & bank' },
+    { name: 'documents', label: 'Documents (ID proof, offer letter, certificates)', type: 'files', section: 'Documents' },
   ],
   summary: (v) => {
     const gross = (Number(v.basic) || 0) + (Number(v.hra) || 0) + (Number(v.allowances) || 0);

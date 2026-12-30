@@ -1,13 +1,16 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell, Legend } from 'recharts';
+import RefSelect from '../components/data/RefSelect';
+import { REF } from '../config/resources';
+import { LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, PieChart, Pie, Cell, Legend } from 'recharts';
 import {
   FolderKanban, Activity, CheckCircle2, PauseCircle, IndianRupee, Wallet, Hourglass, Package, HardHat, TrendingUp,
-  TrendingDown, AlertTriangle, CalendarClock, ClipboardList, ArrowRight, Boxes, Briefcase, LayoutGrid,
+  TrendingDown, AlertTriangle, CalendarClock, ClipboardList, ArrowRight, Boxes, Briefcase, LayoutGrid, CheckCheck, Clock, Flag, History, Store, Users, X,
 } from 'lucide-react';
 import { NAV } from '../config/nav';
 import { useApi } from '../lib/hooks';
 import { useAuth } from '../context/AuthContext';
-import { Card, CardHeader, PageHeader, StatCard, Progress, StatusBadge, PageLoader, EmptyState, Avatar, Button } from '../components/ui';
+import { Card, CardHeader, PageHeader, StatCard, Progress, StatusBadge, PageLoader, EmptyState, Avatar, Badge, Button, Input } from '../components/ui';
 import { money, moneyShort, fmtDate, ago, cn } from '../lib/format';
 
 const STATUS_COLORS = { Planning: '#6366f1', Ongoing: '#3b82f6', 'On Hold': '#f59e0b', Completed: '#10b981', Cancelled: '#94a3b8' };
@@ -70,11 +73,103 @@ function QuickAccess({ can }) {
   );
 }
 
+/** Second row of figures: schedule, dues, stock value and who is at work today. */
+function Today({ data, k, can, fin }) {
+  const a = data.attendance;
+  const s = data.staffAttendance;
+  const cards = [
+    can('projects', 'menu') && k.upcoming !== undefined && <StatCard key="up" label="Upcoming projects" value={k.upcoming} icon={CalendarClock} tone="slate" />,
+    can('projects', 'menu') && k.delayed !== undefined && <StatCard key="late" label="Delayed projects" value={k.delayed} icon={Clock} tone={k.delayed ? 'red' : 'slate'} />,
+    fin && <StatCard key="cl" label="Client dues on bills" value={moneyShort(k.clientOutstanding)} icon={Wallet} tone="amber" to={can('reports', 'menu') ? '/reports?r=client-outstanding' : undefined} />,
+    fin && <StatCard key="su" label="Supplier dues" value={moneyShort(k.supplierOutstanding)} icon={Store} tone="amber" to={can('reports', 'menu') ? '/reports?r=vendor-outstanding' : undefined} hint={`+ Contractors ${moneyShort(k.contractorOutstanding)}`} />,
+    k.stockValue !== undefined && <StatCard key="st" label="Stock value" value={moneyShort(k.stockValue)} icon={Boxes} tone="blue" hint={`${k.materialsInStock} materials in stock`} />,
+    a && <StatCard key="at" label="Labour today" value={a.present + a.halfDay} icon={HardHat} tone="cyan" hint={`${a.halfDay} half day · ${a.absent} absent`} to={can('attendance', 'menu') ? '/workforce/attendance' : undefined} />,
+    s && <StatCard key="sa" label="Staff today" value={s.present} icon={Users} tone="violet" hint={`${s.absent} absent · ${s.leave} on leave`} to={can('staffAttendance', 'menu') ? '/hr/attendance' : undefined} />,
+    data.pendingApprovals && <StatCard key="ap" label="Waiting for approval" value={data.pendingApprovals.total} icon={CheckCheck} tone={data.pendingApprovals.total ? 'amber' : 'slate'} to="/approvals" />,
+  ].filter(Boolean);
+  return cards.length > 0 && <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">{cards}</div>;
+}
+
+const AXIS = { tickLine: false, axisLine: false };
+function Trends({ data, fin }) {
+  const hasProgress = data.monthly?.some((m) => m.progress != null);
+  if (!fin && !hasProgress) return null;
+  return (
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      {fin && (
+        <Card>
+          <CardHeader title="Revenue and expense" subtitle="Billed to clients and cost booked, by month, without GST" icon={TrendingUp} />
+          <div className="h-64 p-4">
+            <ResponsiveContainer>
+              <BarChart data={data.monthly} margin={{ left: 8, right: 8, top: 8 }} barGap={2}>
+                <CartesianGrid stroke="currentColor" className="text-slate-200 dark:text-slate-800" vertical={false} />
+                <XAxis dataKey="month" {...AXIS} tick={{ fontSize: 12, fill: '#94a3b8' }} /><YAxis {...AXIS} tick={{ fontSize: 11, fill: '#94a3b8' }} tickFormatter={moneyShort} width={64} />
+                <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(148,163,184,.12)' }} />
+                <Legend iconType="circle" iconSize={8} formatter={(v) => <span className="text-slate-600 dark:text-slate-300">{v}</span>} wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="revenue" name="Revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} maxBarSize={24} /><Bar dataKey="expense" name="Expense" fill="#d97706" radius={[4, 4, 0, 0]} maxBarSize={24} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      )}
+      {hasProgress && (
+        <Card>
+          <CardHeader title="Work progress" subtitle="Average of the daily reports at the end of each month" icon={Activity} />
+          <div className="h-64 p-4">
+            <ResponsiveContainer>
+              <LineChart data={data.monthly} margin={{ left: 0, right: 16, top: 8 }}>
+                <CartesianGrid stroke="currentColor" className="text-slate-200 dark:text-slate-800" vertical={false} />
+                <XAxis dataKey="month" {...AXIS} tick={{ fontSize: 12, fill: '#94a3b8' }} /><YAxis domain={[0, 100]} {...AXIS} tick={{ fontSize: 11, fill: '#94a3b8' }} tickFormatter={(v) => `${v}%`} width={44} />
+                <Tooltip formatter={(v) => [`${v}%`, 'Progress']} /><Line dataKey="progress" name="Progress" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} connectNulls />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/** One line per record; a missing list means the role has no right to see it. */
+function Feed({ title, icon, rows, action, empty }) {
+  return (
+    <Card>
+      <CardHeader title={title} icon={icon} action={action} />
+      {rows.length ? (
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {rows.map((r) => {
+            const body = <><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{r.title}</p><p className="truncate text-xs text-slate-500">{r.sub}</p></div>{r.right}</>;
+            return <li key={r.id}>{r.to ? <Link to={r.to} className="flex items-center gap-3 px-5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/40">{body}</Link> : <div className="flex items-center gap-3 px-5 py-2.5">{body}</div>}</li>;
+          })}
+        </ul>
+      ) : <EmptyState title={empty} className="py-8" />}
+    </Card>
+  );
+}
+function Feeds({ data }) {
+  const line = (...p) => p.filter(Boolean).join(' · ');
+  const cards = [
+    data.pendingApprovals && <Feed key="a" title="Pending approvals" icon={CheckCheck} empty="Nothing waits for you" action={<Button size="sm" variant="ghost" to="/approvals">All</Button>}
+      rows={data.pendingApprovals.items.map((a) => ({ id: a._id, title: a.title, sub: line(a.label, a.code, a.by), to: '/approvals', right: a.amount != null && <b className="text-sm tabular-nums">{moneyShort(a.amount)}</b> }))} />,
+    data.todayReports && <Feed key="r" title="Site progress today" icon={ClipboardList} empty="No report yet today"
+      rows={data.todayReports.map((r) => ({ id: r._id, title: line(r.project?.name, r.site?.name), sub: r.workDone, to: `/daily-reports/${r._id}`, right: r.progress != null && <Badge>{r.progress}%</Badge> }))} />,
+    data.milestones && <Feed key="m" title="Coming deadlines" icon={Flag} empty="No open milestones"
+      rows={data.milestones.map((m) => ({ id: m._id, title: m.title, sub: m.project?.name, to: '/milestones', right: <span className={cn('text-xs', new Date(m.dueDate) < new Date() ? 'font-semibold text-red-600' : 'text-slate-500')}>{fmtDate(m.dueDate, 'dd MMM')}</span> }))} />,
+    data.recentTransactions && <Feed key="t" title="Recent transactions" icon={IndianRupee} empty="No payments yet"
+      rows={data.recentTransactions.map((p) => ({ id: p._id, title: (p.client || p.vendor || p.subcontractor || p.worker || p.employee)?.name || p.category, sub: line(p.code, p.category, fmtDate(p.date, 'dd MMM')), to: '/finance/payments', right: <b className={cn('text-sm tabular-nums', p.direction === 'In' ? 'text-emerald-700 dark:text-emerald-400' : '')}>{p.direction === 'In' ? '+' : '−'}{money(p.amount)}</b> }))} />,
+    data.recentActivity && <Feed key="l" title="Recent activity" icon={History} empty="No activity yet" action={<Button size="sm" variant="ghost" to="/audit">All</Button>}
+      rows={data.recentActivity.map((a) => ({ id: a._id, title: line(a.action, a.record), sub: line(a.userName, a.module), right: <span className="text-xs text-slate-400">{ago(a.createdAt)}</span> }))} />,
+  ].filter(Boolean);
+  return cards.length > 0 && <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 xl:grid-cols-3">{cards}</div>;
+}
+
 export default function Dashboard() {
   const { user, isExternal, can } = useAuth();
   const nav = useNavigate();
-  const { data, isLoading } = useApi('/dashboard');
+  const [f, setF] = useState({});
+  const { data, isLoading } = useApi('/dashboard', f, { placeholderData: (p) => p });
   if (isLoading || !data) return <PageLoader />;
+  const set = (key, v) => setF((s) => ({ ...s, [key]: v || undefined }));
   const k = data.kpis;
   const profitUp = k.profit >= 0;
   const fin = !!data.finance;
@@ -90,6 +185,17 @@ export default function Dashboard() {
         description={isExternal ? 'Here is the latest on your projects.' : "Here's what's happening across your projects today."}
         actions={!isExternal && can('leads', 'edit') && <><Button variant="secondary" to="/workflow">View business flow</Button><Button to="/leads?create=1">New lead</Button></>}
       />
+
+      {showProjects && !isExternal && (
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <div className="w-full sm:w-56"><RefSelect {...REF.project} labelOf={REF.project.label} placeholder="All projects" value={f.project || ''} onChange={(v) => set('project', v)} /></div>
+          {can('company') && <div className="w-full sm:w-48"><RefSelect {...REF.branch} labelOf={REF.branch.label} placeholder="All branches" value={f.branch || ''} onChange={(v) => set('branch', v)} /></div>}
+          <Input type="date" className="w-40" aria-label="Charts from" title="Charts from" value={f.from || ''} onChange={(e) => set('from', e.target.value)} />
+          <Input type="date" className="w-40" aria-label="Charts to" title="Charts to" value={f.to || ''} onChange={(e) => set('to', e.target.value)} />
+          {Object.values(f).some(Boolean) && <Button size="sm" variant="ghost" icon={X} onClick={() => setF({})}>Clear</Button>}
+          <span className="text-xs text-slate-500">Dates apply to the monthly charts</span>
+        </div>
+      )}
 
       {/* Quick access to the modules of this role (the only content for roles without projects, e.g. HR) */}
       {!showProjects && <QuickAccess can={can} />}
@@ -124,6 +230,8 @@ export default function Dashboard() {
         {isExternal && <StatCard label="Billed to date" value={moneyShort(k.billed)} icon={Briefcase} tone="blue" />}
       </div>
       )}
+
+      <Today data={data} k={k} can={can} fin={fin && !isExternal} />
 
       {showProjects && (
       <div className="grid gap-6 xl:grid-cols-3">
@@ -173,6 +281,9 @@ export default function Dashboard() {
         </Card>
       </div>
       )}
+
+      {showProjects && !isExternal && <Trends data={data} fin={fin} />}
+      {!isExternal && <Feeds data={data} />}
 
       {/* Site-wise summary */}
       {showProjects && (

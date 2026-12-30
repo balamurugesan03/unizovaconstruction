@@ -3,7 +3,9 @@ import { AlertTriangle, Boxes, Warehouse, IndianRupee, PackageX } from 'lucide-r
 import { useApi } from '../lib/hooks';
 import ResourcePage from '../components/data/ResourcePage';
 import RefSelect from '../components/data/RefSelect';
+import ExportMenu from '../components/data/ExportMenu';
 import { stockTxns, REF } from '../config/resources';
+import { reservations, stockChecks } from '../config/modules';
 import { Card, PageHeader, Tabs, Select, SearchInput, StatCard, Badge, EmptyState } from '../components/ui';
 import { MATERIAL_CATEGORIES } from '../lib/constants';
 import { useDebounce } from '../lib/hooks';
@@ -33,6 +35,7 @@ function Summary() {
           <SearchInput value={q} onChange={setQ} placeholder="Search material…" className="md:max-w-xs" />
           <Select className="md:w-48" value={category} placeholder="All categories" options={MATERIAL_CATEGORIES} onChange={(e) => setCategory(e.target.value)} />
           <div className="md:w-60"><RefSelect {...REF.project} labelOf={REF.project.label} nullLabel="Main Warehouse" placeholder="All locations" value={location} onChange={setLocation} /></div>
+          <ExportMenu module="stock" size="sm" load={async () => ({ title: 'Stock summary', filename: 'stock-summary', rows, columns: [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Material' }, { key: 'category', label: 'Category' }, { key: 'locations', label: 'Where', exportValue: (r) => r.locations.map((l) => `${l.locationName.split(' · ').pop()}: ${l.quantity}`).join(', ') }, { key: 'total', label: 'Available', type: 'number' }, { key: 'unit', label: 'Unit' }, { key: 'minStock', label: 'Min', type: 'number' }, { key: 'value', label: 'Value', type: 'currency' }] })} />
           <label className="flex items-center gap-2 text-sm text-slate-600 md:ml-auto dark:text-slate-400">
             <input type="checkbox" className="size-4 accent-brand-600" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only
           </label>
@@ -72,8 +75,11 @@ export default function Stock() {
   return (
     <div>
       <PageHeader title="Stock" description="Warehouse and site-wise stock. Receipts, transfers, consumption and wastage are all tracked." />
-      <Tabs className="mb-6" value={tab} onChange={setTab} tabs={[{ value: 'summary', label: 'Stock summary' }, { value: 'moves', label: 'Movements (in / out / transfer / wastage)' }]} />
-      {tab === 'summary' ? <Summary /> : <ResourcePage embedded config={stockTxns} title="Stock movements" />}
+      <Tabs className="mb-6" value={tab} onChange={setTab} tabs={[{ value: 'summary', label: 'Stock summary' }, { value: 'moves', label: 'Movements (in / out / transfer / wastage)' }, { value: 'checks', label: 'Physical verification' }, { value: 'reserved', label: 'Reserved' }]} />
+      {tab === 'summary' && <Summary />}
+      {tab === 'moves' && <ResourcePage embedded config={stockTxns} title="Stock movements" />}
+      {tab === 'checks' && <ResourcePage embedded config={stockChecks} title="Physical verification" />}
+      {tab === 'reserved' && <ResourcePage embedded config={reservations} title="Reserved stock" />}
     </div>
   );
 }

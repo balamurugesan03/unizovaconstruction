@@ -5,8 +5,9 @@ import { toast } from 'sonner';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import {
   LayoutDashboard, ListChecks, ClipboardList, Boxes, HardHat, Ruler, IndianRupee, Sofa, Images, Pencil, MapPin,
-  CalendarDays, User, Users, FileText, ChevronDown, AlertTriangle, Briefcase, LifeBuoy,
+  CalendarDays, User, Users, FileText, ChevronDown, AlertTriangle, Briefcase, LifeBuoy, BadgeCheck, Flag, GanttChart, Tractor, ShieldCheck,
 } from 'lucide-react';
+import * as M from '../config/modules';
 import { useApi } from '../lib/hooks';
 import { useAuth } from '../context/AuthContext';
 import { put, errMsg } from '../lib/api';
@@ -126,6 +127,7 @@ function Overview({ project, s }) {
               { label: 'Start', value: fmtDate(project.startDate) }, { label: 'Expected end', value: fmtDate(project.endDate) },
               { label: 'Quotation', value: project.quotation ? `${project.quotation.code} v${project.quotation.version}` : '—' },
               { label: 'Completed', value: project.completedAt ? fmtDate(project.completedAt) : '—' },
+              { label: 'Priority', value: project.priority }, { label: 'Branch', value: project.branch?.name },
             ]} />
             {project.description && <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">{project.description}</p>}
           </div>
@@ -133,7 +135,7 @@ function Overview({ project, s }) {
         <Card>
           <CardHeader title="Team" icon={Users} />
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {[project.manager && { ...project.manager, role: 'Project Manager' }, ...(project.team || [])].filter(Boolean).map((m) => (
+            {[project.manager && { ...project.manager, role: 'Project Manager' }, project.engineer && { ...project.engineer, role: 'Site Engineer in charge' }, ...(project.team || [])].filter(Boolean).map((m) => (
               <li key={m._id + m.role} className="flex items-center gap-3 px-5 py-2.5">
                 <Avatar name={m.name} className="size-7 text-[10px]" />
                 <div><p className="text-sm font-medium">{m.name}</p><p className="text-xs text-slate-500">{m.role}</p></div>
@@ -228,9 +230,14 @@ export default function ProjectDetail() {
   const tabs = [
     { value: 'overview', label: 'Overview', icon: LayoutDashboard },
     can('tasks') && { value: 'tasks', label: 'Tasks', icon: ListChecks, count: summary?.tasks.total },
+    can('sites') && { value: 'sites', label: 'Sites', icon: MapPin },
+    can('milestones') && { value: 'milestones', label: 'Milestones', icon: Flag },
     can('dailyReports') && { value: 'reports', label: 'Site Reports', icon: ClipboardList },
     can('stock') && { value: 'materials', label: 'Materials', icon: Boxes },
     can('attendance') && { value: 'labour', label: 'Labour', icon: HardHat },
+    can('equipmentLogs') && { value: 'equipment', label: 'Equipment', icon: Tractor },
+    can('quality') && { value: 'quality', label: 'Quality', icon: BadgeCheck },
+    can('safety') && { value: 'safety', label: 'Safety', icon: ShieldCheck },
     can('measurements') && { value: 'measurements', label: 'Measurements', icon: Ruler },
     (can('bills') || can('payments')) && { value: 'finance', label: 'Finance', icon: IndianRupee },
     can('rooms') && { value: 'interior', label: 'Interior', icon: Sofa },
@@ -264,7 +271,30 @@ export default function ProjectDetail() {
       <Tabs tabs={tabs} value={tab} onChange={setTab} className="mb-6" />
 
       {tab === 'overview' && (summary ? <Overview project={project} s={summary} /> : <PageLoader />)}
-      {tab === 'tasks' && <ResourcePage embedded config={R.tasks} fixed={fixed} title="Work plan" />}
+      {tab === 'tasks' && <ResourcePage embedded config={R.tasks} fixed={fixed} title="Work plan" extraActions={<Button size="sm" variant="secondary" icon={GanttChart} to={`/planning?project=${id}`}>Gantt & calendar</Button>} />}
+      {tab === 'sites' && (
+        <div className="space-y-6">
+          <ResourcePage embedded config={M.sites} fixed={fixed} title="Sites" />
+          {can('siteRecords') && <ResourcePage embedded config={M.siteIssues} fixed={fixed} title="Issues & instructions" />}
+          {can('siteRecords') && <ResourcePage embedded config={M.handovers} fixed={fixed} title="Handover & closure" />}
+          {can('meetings') && <ResourcePage embedded config={M.meetings} fixed={fixed} title="Meetings" />}
+        </div>
+      )}
+      {tab === 'milestones' && <ResourcePage embedded config={M.milestones} fixed={fixed} title="Milestones" />}
+      {tab === 'equipment' && <ResourcePage embedded config={M.equipmentLogs} fixed={fixed} title="Equipment usage, fuel & maintenance" />}
+      {tab === 'quality' && (
+        <div className="space-y-6">
+          <ResourcePage embedded config={M.inspections} fixed={fixed} title="Inspections" />
+          <ResourcePage embedded config={M.ncrs} fixed={fixed} title="Defects & NCR" />
+        </div>
+      )}
+      {tab === 'safety' && (
+        <div className="space-y-6">
+          <ResourcePage embedded config={M.safetyInspections} fixed={fixed} title="Safety inspections" />
+          <ResourcePage embedded config={M.incidents} fixed={fixed} title="Accidents, incidents & violations" />
+          <ResourcePage embedded config={M.risks} fixed={fixed} title="Risk assessment" />
+        </div>
+      )}
       {tab === 'reports' && <ResourcePage embedded config={R.dailyReports} fixed={fixed} title="Daily site reports" />}
       {tab === 'materials' && (
         <>
@@ -305,7 +335,7 @@ export default function ProjectDetail() {
 
       <Drawer open={editing} onClose={() => setEditing(false)} title={`Edit ${project.code}`}
         footer={<><Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button><Button type="submit" form="resource-form" loading={saving}>Save changes</Button></>}>
-        {editing && <ResourceForm fields={R.projects.fields} record={project} onSubmit={save} />}
+        {editing && <ResourceForm fields={R.projects.fields.filter((f) => !f.perm || can(f.perm))} record={project} onSubmit={save} />}
       </Drawer>
     </div>
   );

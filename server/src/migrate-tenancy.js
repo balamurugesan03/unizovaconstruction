@@ -42,7 +42,14 @@ async function run() {
       console.log(`  dropped index ${coll}.${idx}`);
     } catch { /* already gone */ }
   }
-  for (const Model of Object.values(mongoose.models)) await Model.createIndexes();
+  for (const Model of Object.values(mongoose.models)) {
+    try {
+      await Model.createIndexes();
+    } catch (e) {
+      // e.g. two old records share a document number: the app still works, but fix the duplicates and run again
+      console.warn(`  ⚠ index on ${Model.collection.name} not created: ${e.message}`);
+    }
+  }
 
   // Document number counters become per company: "PRJ" → "<tenantId>:PRJ"
   for (const c of await Counter.find({ _id: { $not: /:/ } }).lean()) {

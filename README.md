@@ -82,7 +82,7 @@ Projects (360° view with tabs) · Tasks (list + drag-and-drop board, dependenci
 Interior Design (rooms, design images, material & furniture selection, client approval, revision history) · Documents & Photos ·
 Material Master · Stock (warehouse + site-wise, receipt / consumption / transfer / wastage, low-stock alerts) · Material Requests ·
 RFQ · Purchase Orders · Vendors · Workers · Attendance (daily muster, OT, auto wages) · Subcontractors · Work Orders ·
-Measurement Book (L×B×H) · Bills & Invoices (client / vendor / contractor) · Payments · Expenses · 13 Reports (CSV export / print) ·
+Measurement Book (L×B×H) · Bills & Invoices (client / vendor / contractor) · Payments · Expenses · Reports (40+, with filters) ·
 Notifications (live: task, payment, stock, deadline, approval, purchase, follow-up, service, leave, payroll) · Users & Roles · Settings (company letterhead).
 
 **CRM:** Lead pipeline board (drag between stages) · Follow-ups & activities · Client 360° (journey, quotes, projects, invoices, service) · Service & complaints (client portal can raise tickets).
@@ -90,7 +90,18 @@ Notifications (live: task, payment, stock, deadline, approval, purchase, follow-
 **HR & Payroll:** Employees (salary structure, PF/ESI/PT, reporting line, linked login) · Staff attendance (daily muster, monthly register) ·
 Leave (yearly quota, balance, approvals) · Salary advances · Payroll (attendance-based, LOP, bonus/deductions, approve, pay) · Payslips · My HR self-service.
 
-Extras: Ctrl+K command palette, dark mode, mobile responsive layout, role-based menus and API permissions,
+**Sites & planning:** Sites, issues & instructions, handover / closure · Planning (WBS, Gantt, calendar, day / week / month plan, delays) · Milestones (billing) ·
+Daily report with work quantities, material consumption (posts to stock) and machine hours, approval, PDF.
+
+**Quality & safety:** Inspections, concrete tests, checklists, NCR, certificates · Safety inspections, incidents, training, PPE, risks, emergency contacts · Equipment (allocation, transfer, fuel, service, history).
+
+**Accounts:** Double-entry ledger built live from bills, payments, wages, payroll, expenses (`services/ledger.js`), chart of accounts, journal / contra,
+bank reconciliation, trial balance, P&L, balance sheet, cash flow, GST, TDS · Credit / debit notes · Proforma, retention release.
+
+**Control:** Multi-level approval steps and one approvals inbox · Role permissions per action (view, create, edit, delete, approve, export, print) · Audit log and record history ·
+Branches & departments · Number series · Own units / categories · Excel import · Backup & restore · Chat, meetings, notice board · E-mail (SMTP) and WhatsApp (Meta Cloud API) once set in Settings.
+
+Extras: Excel / PDF / CSV / print on every list and report, live refresh (Socket.IO), Ctrl+K command palette, dark mode, mobile responsive layout, role-based menus and API permissions,
 portal scoping (clients see only their projects/quotes/bills; contractors only their work orders/bills; workers only their tasks).
 
 ## Project structure
@@ -104,6 +115,7 @@ server/src
   utils/crud.js  generic list/search/filter/paginate/CRUD factory with hooks
 client/src
   config/resources.jsx   columns, forms, filters and workflow actions for every module
+  config/modules.jsx     the same for sites, planning, quality, safety, equipment, accounts, communication, administration
   components/data/       ResourcePage, ResourceForm, DataTable, RefSelect, PrintDocument
   pages/                 Dashboard, ProjectDetail, QuotationView, Stock, Attendance, Interior, Reports…
 ```

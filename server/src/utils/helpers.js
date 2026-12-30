@@ -8,7 +8,7 @@ export const toId = (v) => (v && typeof v === 'object' && v._id ? v._id : v);
 
 export const oid = (v) => new mongoose.Types.ObjectId(String(toId(v)));
 
-export const isValidId = (v) => mongoose.isValidObjectId(toId(v));
+export const isValidId = (v) => v != null && v !== '' && mongoose.isValidObjectId(toId(v));
 
 export class ApiError extends Error {
   constructor(status, message) {

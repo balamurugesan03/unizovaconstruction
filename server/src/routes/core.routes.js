@@ -1,6 +1,7 @@
 import express from 'express';
 import { crud } from '../utils/crud.js';
 import { protect, signToken, guard, allowRoles, tenantBlock } from '../middleware/auth.js';
+import { audit } from '../middleware/audit.js';
 import { User, Setting, Tenant } from '../models/index.js';
 import { upload, uploadedFiles } from '../utils/upload.js';
 import { ApiError } from '../utils/helpers.js';
@@ -9,11 +10,23 @@ import { ROLES, accessFor } from '../config/permissions.js';
 const router = express.Router();
 
 /* ---------------- Auth ---------------- */
+// Password guessing: 10 wrong tries for one e-mail from one address lock it for 15 minutes
+const fails = new Map();
+const LOCK_MS = 15 * 60e3;
+setInterval(() => fails.forEach((f, k) => f.until < Date.now() && fails.delete(k)), LOCK_MS).unref();
+
 router.post('/auth/login', async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) throw new ApiError(400, 'Email and password are required');
+  const key = `${req.ip}|${String(email).toLowerCase().trim()}`;
+  const f = fails.get(key);
+  if (f?.count >= 10 && f.until > Date.now()) throw new ApiError(429, 'Too many wrong attempts. Try again in 15 minutes.');
   const user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('+password');
-  if (!user || !(await user.matchPassword(password))) throw new ApiError(401, 'Invalid email or password');
+  if (!user || !(await user.matchPassword(String(password)))) {
+    fails.set(key, { count: (f?.until > Date.now() ? f.count : 0) + 1, until: Date.now() + LOCK_MS });
+    throw new ApiError(401, 'Invalid email or password');
+  }
+  fails.delete(key);
   if (!user.active) throw new ApiError(403, 'Your account is disabled. Contact the administrator.');
   const blocked = tenantBlock(user.tenant && (await Tenant.findById(user.tenant)));
   if (blocked) throw new ApiError(403, blocked);
@@ -22,7 +35,7 @@ router.post('/auth/login', async (req, res) => {
   res.json({ token: signToken(user), user: user.toJSON() });
 });
 
-router.use(protect);
+router.use(protect, audit);
 
 /** Branding & licence of the logged-in company (set by the Unizova platform admin). */
 const companyInfo = (t) => ({
@@ -93,9 +106,32 @@ router.get('/settings', async (_req, res) => {
   res.json((await Setting.findOne({ key: 'company' })) || (await Setting.create({ key: 'company' })));
 });
 router.put('/settings', allowRoles(), async (req, res) => {
-  const { _id, key, tenant, ...rest } = req.body;
-  res.json(await Setting.findOneAndUpdate({ key: 'company' }, rest, { new: true, upsert: true }));
+  const { _id, id, key, tenant, createdAt, updatedAt, __v, ...rest } = req.body;
+  if (rest.numberSeries) rest.numberSeries = checkSeries(rest.numberSeries);
+  if (rest.masters) {
+    rest.masters = Object.fromEntries(
+      Object.entries(rest.masters).filter(([k, v]) => /^[A-Za-z]+$/.test(k) && Array.isArray(v))
+        .map(([k, v]) => [k, [...new Set(v.map((x) => String(x).trim().slice(0, 60)).filter(Boolean))]]),
+    );
+  }
+  req.module = 'settings';
+  res.json(await Setting.findOneAndUpdate({ key: 'company' }, { $set: rest }, { new: true, upsert: true, runValidators: true }));
 });
+
+/** Number series: letters, digits, / and - only, and no two document types may share a prefix. */
+function checkSeries(input) {
+  const out = {};
+  const used = new Map();
+  for (const [code, s] of Object.entries(input)) {
+    if (!/^[A-Z]{2,5}$/.test(code) || !s) continue;
+    const prefix = String(s.prefix || code).trim();
+    if (!/^[A-Za-z0-9/-]{1,15}$/.test(prefix)) throw new ApiError(400, `Prefix "${prefix}" can only use letters, numbers, / and -`);
+    if (used.has(prefix)) throw new ApiError(400, `${code} and ${used.get(prefix)} cannot use the same prefix "${prefix}"`);
+    used.set(prefix, code);
+    out[code] = { prefix, digits: Math.min(Math.max(Number(s.digits) || 4, 3), 8), fy: !!s.fy };
+  }
+  return out;
+}
 
 /* ---------------- File uploads ---------------- */
 router.post('/uploads', upload.array('files', 10), (req, res) => {

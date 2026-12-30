@@ -6,6 +6,7 @@ import { Employee, StaffAttendance, Leave, Payroll, Advance, Payment } from '../
 import { buildPayrollLines, recoverAdvances, monthRange } from '../services/payroll.js';
 import { LEAVE_TYPES, LEAVE_QUOTA, STAFF_ATTENDANCE_STATUS } from '../config/constants.js';
 import { ApiError, dayKey, isValidId, oid, round2 } from '../utils/helpers.js';
+import { atomicRoute } from '../utils/txn.js';
 
 const router = express.Router();
 const P = (path, select = 'name code') => ({ path, select });
@@ -19,12 +20,12 @@ router.use(
   '/employees',
   guard('employees'),
   crud(Employee, {
-    populate: [P('user', 'name email role'), P('reportingTo', 'name code designation')],
+    populate: [P('user', 'name email role'), P('reportingTo', 'name code designation'), P('branch')],
     search: ['name', 'code', 'phone', 'email', 'designation'],
-    filters: ['department', 'status', 'reportingTo'],
+    filters: ['department', 'branch', 'status', 'reportingTo'],
     sort: 'name',
     sanitize: (body) => {
-      for (const k of ['user', 'reportingTo']) if (body[k] === '') body[k] = null;
+      for (const k of ['user', 'reportingTo', 'branch']) if (body[k] === '') body[k] = null;
       return body;
     },
     beforeSave: async (doc) => {
@@ -230,6 +231,7 @@ router.use(
   '/advances',
   guard('advances'),
   crud(Advance, {
+    tx: true,
     populate: [P('employee', 'name code designation'), P('payment', 'code')],
     search: ['code', 'reason'],
     filters: ['employee', 'status'],
@@ -314,7 +316,7 @@ router.use(
       });
 
       // Pay salaries: one payment per employee (shows in Payments & cash flow) and recover advances
-      r.post('/:id/pay', async (req, res) => {
+      r.post('/:id/pay', atomicRoute(async (req) => {
         const p = await findScoped(req);
         if (p.status !== 'Approved') throw new ApiError(400, 'Approve the payroll before paying salaries');
         const { date = new Date(), mode = 'Bank Transfer', reference } = req.body || {};
@@ -329,8 +331,8 @@ router.use(
         p.set({ status: 'Paid', paidAt: new Date() });
         await p.save();
         await recoverAdvances(p);
-        res.json(await fetchPopulated(p._id));
-      });
+        return () => fetchPopulated(p._id);
+      }));
     },
   }),
 );

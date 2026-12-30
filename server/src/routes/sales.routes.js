@@ -3,7 +3,8 @@ import { crud } from '../utils/crud.js';
 import { guard, allowRoles } from '../middleware/auth.js';
 import { scopes } from '../services/scope.js';
 import { projectFinancials, totalsOf } from '../services/finance.js';
-import { Lead, Client, SiteVisit, Boq, Quotation, Project, Activity, Ticket, Bill } from '../models/index.js';
+import { Lead, Client, SiteVisit, Boq, Quotation, Project, Activity, Ticket, Bill, WorkItem } from '../models/index.js';
+import { needsApproval } from '../services/approval.js';
 import { LEAD_STATUS } from '../config/constants.js';
 import { ApiError, round2, isValidId } from '../utils/helpers.js';
 
@@ -128,6 +129,9 @@ router.use(
   }),
 );
 
+/* ---------------- Work item master ---------------- */
+router.use('/work-items', guard('boq'), crud(WorkItem, { search: ['description', 'code', 'category'], filters: ['category', 'active'], sort: 'description' }));
+
 /* ---------------- BOQ / Estimation ---------------- */
 router.use(
   '/boq',
@@ -135,8 +139,19 @@ router.use(
   crud(Boq, {
     populate: [P('client'), P('lead'), P('siteVisit', 'code date'), P('project')],
     search: ['title', 'code'],
-    filters: ['status', 'client', 'lead', 'project', 'projectType'],
-    beforeSave: async (doc) => {
+    filters: ['status', 'client', 'lead', 'project', 'projectType', 'baseCode'],
+    sanitize: ({ status, version, baseCode, ...body }) => (['Draft', 'Final'].includes(status) ? { ...body, status } : body),
+    approval: { module: 'boq', from: ['Submitted'], amount: (d) => d.grandTotal },
+    beforeSave: async (doc, _req, isNew) => {
+      if (!isNew) {
+        const old = await Boq.findById(doc._id).lean();
+        if (old.status === 'Revised') throw new ApiError(400, 'This is an old version. Edit the latest revision.');
+        // Approved or submitted figures cannot be changed silently
+        if (['Approved', 'Submitted', 'Rejected'].includes(old.status)) {
+          const sig = (d) => JSON.stringify([d.otherExpenses, d.profitMargin, d.gstPercent, d.items.map((i) => [i.description, i.quantity, i.materialRate, i.labourRate, i.equipmentRate || 0, i.subcontractRate || 0])]);
+          doc.status = sig(old) === sig(doc) ? old.status : 'Draft';
+        }
+      }
       if (doc.siteVisit && (!doc.client || !doc.lead)) {
         const sv = await SiteVisit.findById(doc.siteVisit).lean();
         doc.client = doc.client || sv?.client;
@@ -151,13 +166,15 @@ router.use(
         const boq = await findScoped(req);
         if (!boq.client) throw new ApiError(400, 'Link a client to this BOQ before creating a quotation');
         if (!boq.items.length) throw new ApiError(400, 'BOQ has no items');
+        if (boq.status === 'Revised') throw new ApiError(400, 'This is an old version. Use the latest revision.');
+        if (boq.status !== 'Approved' && (await needsApproval('boq', boq.grandTotal))) throw new ApiError(400, 'This BOQ has to be approved first');
         const m = 1 + Number(boq.profitMargin || 0) / 100;
         const items = boq.items.map((it) => ({
           area: it.area,
           description: it.description,
           unit: it.unit,
           quantity: it.quantity,
-          rate: round2((it.materialRate + it.labourRate) * m),
+          rate: round2((it.materialRate + it.labourRate + (it.equipmentRate || 0) + (it.subcontractRate || 0)) * m),
         }));
         if (boq.otherExpenses > 0) {
           items.push({ description: 'Site overheads, transport & miscellaneous', unit: 'LS', quantity: 1, rate: round2(boq.otherExpenses * m) });
@@ -173,10 +190,34 @@ router.use(
           items,
           validUntil: new Date(Date.now() + 30 * 864e5),
         });
-        boq.status = 'Final';
+        if (boq.status !== 'Approved') boq.status = 'Final';
         await boq.save();
         await advanceLead(boq, 'Quoted');
         res.status(201).json(q);
+      });
+
+      r.post('/:id/submit', async (req, res) => {
+        const boq = await findScoped(req);
+        if (!['Draft', 'Final', 'Rejected'].includes(boq.status)) throw new ApiError(400, `BOQ is already ${boq.status}`);
+        if (!boq.items.length) throw new ApiError(400, 'BOQ has no items');
+        boq.set({ status: 'Submitted', approvals: [], rejectReason: undefined });
+        await boq.save();
+        res.json(boq);
+      });
+
+      // New version of the estimate; the old one stays for comparison
+      r.post('/:id/revise', async (req, res) => {
+        const boq = await findScoped(req);
+        if (boq.status === 'Revised') throw new ApiError(400, 'This is an old version. Revise the latest one.');
+        const base = boq.baseCode || boq.code;
+        const latest = await Boq.findOne({ baseCode: base }).sort('-version').lean();
+        const copy = boq.toObject();
+        for (const k of ['_id', 'id', 'code', 'createdAt', 'updatedAt', '__v', 'approvals', 'rejectReason']) delete copy[k];
+        copy.items = copy.items.map(({ _id, id, ...it }) => it);
+        const revision = await Boq.create({ ...copy, baseCode: base, version: (latest?.version || 1) + 1, status: 'Draft' });
+        boq.set({ status: 'Revised', baseCode: base });
+        await boq.save();
+        res.status(201).json(revision);
       });
     },
   }),

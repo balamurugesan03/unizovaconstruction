@@ -1,17 +1,35 @@
+import { useState } from 'react';
+import { FileDown } from 'lucide-react';
+import { toast } from 'sonner';
 import { useApi } from '../../lib/hooks';
 import { useAuth } from '../../context/AuthContext';
-import { Card, StatusBadge } from '../ui';
+import { Button, Card, StatusBadge } from '../ui';
+import { documentPDF } from '../../lib/export';
 import { fmtDate, money, number } from '../../lib/format';
 
 /**
  * A4-style business document with company letterhead (from Settings).
  * Print with window.print() — the app chrome is hidden by @media print rules.
+ * "Download PDF" writes the same content to a file: a column that renders JSX gives its plain text with `text(row)`,
+ * `notes` and `sections` ([{ title, text }]) carry the free text.
  */
-export default function PrintDocument({ docTitle, code, status, meta = [], party, partyLabel = 'Bill To', columns, items, totals = [], footer, children }) {
+export default function PrintDocument({ docTitle, code, status, meta = [], party, partyLabel = 'Bill To', columns, items, totals = [], footer, notes, sections, children }) {
   const { data: company } = useApi('/settings');
   const { company: brand } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const pdf = async () => {
+    setBusy(true);
+    try {
+      await documentPDF({ company: company || {}, logo: brand?.logo || `${import.meta.env.BASE_URL}logo-192.png`, docTitle, code, status, meta, party: party?.props, partyLabel, columns, items, totals, notes, sections });
+    } catch (e) {
+      toast.error(`PDF failed: ${e.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Card className="print-area mx-auto max-w-4xl p-6 sm:p-10">
+    <Card className="print-area relative mx-auto w-full max-w-4xl p-6 sm:p-10">
+      <div className="no-print mb-4 flex justify-end"><Button variant="soft" size="sm" icon={FileDown} loading={busy} onClick={pdf}>Download PDF</Button></div>
       <div className="flex flex-col justify-between gap-6 border-b-2 border-brand-600 pb-6 sm:flex-row">
         <div className="flex gap-3">
           {brand?.logo
@@ -22,7 +40,7 @@ export default function PrintDocument({ docTitle, code, status, meta = [], party
             <p className="text-xs text-slate-500">{company?.tagline}</p>
             <p className="mt-1 max-w-xs text-xs text-slate-500">{company?.address}</p>
             <p className="text-xs text-slate-500">{company?.phone} · {company?.email}</p>
-            {company?.gstin && <p className="text-xs text-slate-500">GSTIN: {company.gstin}</p>}
+            {(company?.gstin || company?.pan) && <p className="text-xs text-slate-500">{[company.gstin && `GSTIN: ${company.gstin}`, company.pan && `PAN: ${company.pan}`].filter(Boolean).join(' · ')}</p>}
           </div>
         </div>
         <div className="sm:text-right">
@@ -47,7 +65,7 @@ export default function PrintDocument({ docTitle, code, status, meta = [], party
         </dl>
       </div>
 
-      <div className="overflow-x-auto">
+      {items.length > 0 && <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-y border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50">
@@ -68,7 +86,7 @@ export default function PrintDocument({ docTitle, code, status, meta = [], party
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       <div className="mt-4 flex justify-end">
         <dl className="w-full max-w-xs space-y-1.5 text-sm">

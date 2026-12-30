@@ -3,8 +3,18 @@ import clsx from 'clsx';
 
 export const cn = (...a) => clsx(...a);
 
-const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
-const inr2 = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Currency of the company (Settings → Company); rupees by default
+let currency = 'INR';
+let inr;
+let inr2;
+export function setCurrency(code) {
+  currency = /^[A-Z]{3}$/.test(code || '') ? code : 'INR';
+  const locale = currency === 'INR' ? 'en-IN' : 'en-US';
+  inr = new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 0 });
+  inr2 = new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+setCurrency('INR');
+export const currencySymbol = () => inr.formatToParts(0).find((p) => p.type === 'currency')?.value || currency;
 const num = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 
 export const money = (v, exact = false) => (v == null || v === '' ? '—' : (exact ? inr2 : inr).format(Number(v) || 0));
@@ -13,11 +23,12 @@ export const money = (v, exact = false) => (v == null || v === '' ? '—' : (exa
 export function moneyShort(v) {
   const n = Number(v) || 0;
   const a = Math.abs(n);
-  const s = n < 0 ? '-' : '';
-  if (a >= 1e7) return `${s}₹${(a / 1e7).toFixed(2)}Cr`;
-  if (a >= 1e5) return `${s}₹${(a / 1e5).toFixed(2)}L`;
-  if (a >= 1e3) return `${s}₹${(a / 1e3).toFixed(1)}K`;
-  return `${s}₹${Math.round(a)}`;
+  const s = `${n < 0 ? '-' : ''}${currencySymbol()}`;
+  if (currency !== 'INR' && a >= 1e6) return `${s}${(a / 1e6).toFixed(2)}M`;
+  if (a >= 1e7) return `${s}${(a / 1e7).toFixed(2)}Cr`;
+  if (currency === 'INR' && a >= 1e5) return `${s}${(a / 1e5).toFixed(2)}L`;
+  if (a >= 1e3) return `${s}${(a / 1e3).toFixed(1)}K`;
+  return `${s}${Math.round(a)}`;
 }
 
 export const number = (v) => (v == null || v === '' ? '—' : num.format(Number(v) || 0));

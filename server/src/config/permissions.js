@@ -1,3 +1,5 @@
+import { currentPerms } from '../tenancy.js';
+
 export const ROLES = [
   'Super Admin',
   'Admin',
@@ -70,7 +72,29 @@ export const PERMISSIONS = {
   leaves: { view: [...STAFF], edit: [...STAFF] },
   payroll: { view: [HR, ACC], edit: [HR, ACC] },
   advances: { view: [HR, ACC], edit: [HR, ACC] },
+  sites: { view: [PM, SE, SS, ACC, STO], edit: [PM, SE] },
+  siteRecords: { view: [PM, SE, SS], edit: [PM, SE, SS] },
+  milestones: { view: [PM, SE, SS, ACC, CLI], edit: [PM] },
+  equipment: { view: [PM, SE, SS, PUR, STO, ACC], edit: [PM, PUR, STO] },
+  equipmentLogs: { view: [PM, SE, SS, PUR, STO, ACC], edit: [PM, SE, SS, STO] },
+  quality: { view: [PM, SE, SS], edit: [PM, SE, SS] },
+  safety: { view: [PM, SE, SS, HR], edit: [PM, SE, SS, HR] },
+  notes: { view: [ACC, PUR, PM], edit: [ACC, PUR] },
+  accounts: { view: [ACC], edit: [ACC] },
+  approvals: { view: [PM, ACC, PUR, HR], edit: [PM, ACC, PUR, HR] },
+  chat: { view: [...STAFF, CON, CLI], edit: [...STAFF, CON, CLI] },
+  meetings: { view: [...STAFF], edit: [...STAFF] },
+  notices: { view: [...STAFF, CON, WRK, CLI], edit: [PM, HR] },
+  company: { view: [...STAFF], edit: [] },
+  audit: { view: [], edit: [] },
+  dataTools: { view: [], edit: [] },
 };
+
+/** Who can approve, where it differs from who can edit. */
+const APPROVERS = {
+  expenses: [PM, ACC], boq: [PM], documents: [PM], dailyReports: [PM, SE], quality: [PM], siteRecords: [PM], bills: [ACC], stock: [PUR, STO],
+};
+export const ACTIONS = ['view', 'create', 'edit', 'delete', 'approve', 'export', 'print'];
 
 /**
  * Sidebar menu per role: the modules each role works with day to day.
@@ -124,21 +148,43 @@ export const isAdmin = (role) => role === 'Super Admin' || role === 'Admin';
 /** HR managers (and admins) see every employee's leave and payroll records. */
 export const isHR = (role) => isAdmin(role) || role === HR;
 
-/** API access. Super Admin: everything. Admin: everything except user & role management. */
-export const hasPermission = (role, module, action = 'view') => {
+/** Built-in default. Super Admin: everything. Admin: everything except user & role management. */
+export const defaultPermission = (role, module, action = 'view') => {
   if (isSuperAdmin(role)) return true;
   if (role === 'Admin') return module !== 'users';
-  return (PERMISSIONS[module]?.[action] || []).includes(role);
+  const p = PERMISSIONS[module];
+  if (!p) return false;
+  if (action === 'approve') return (APPROVERS[module] || p.edit).includes(role);
+  return p[['view', 'export', 'print'].includes(action) ? 'view' : 'edit'].includes(role);
 };
+
+/** Saved in Roles & Permissions for the logged-in user's role (undefined = use the default). */
+const override = (role, module, action) => {
+  const p = currentPerms();
+  const v = p?.role === role ? p.modules?.[module]?.[action] : undefined;
+  // Portal roles are only data-scoped in the modules they have by default: an override can restrict, never widen
+  return v && EXTERNAL_ROLES.includes(role) ? defaultPermission(role, module, action) : v;
+};
+
+/** API access: the company's own role settings first, then the built-in defaults. */
+export const hasPermission = (role, module, action = 'view') =>
+  isSuperAdmin(role) || (override(role, module, action) ?? defaultPermission(role, module, action));
+
+// Shown in the sidebar for everyone who can view them (not listed per role above)
+const AUTO_MENU = new Set([
+  'sites', 'siteRecords', 'milestones', 'equipment', 'equipmentLogs', 'quality', 'safety', 'notes', 'accounts', 'approvals',
+  'chat', 'meetings', 'notices',
+]);
 
 /** Whether the module appears in the role's sidebar / search / page routes. */
 export const inMenu = (role, module) => {
   if (isSuperAdmin(role)) return true;
-  return hasPermission(role, module, 'view') && (ROLE_MENU[role] || []).includes(module);
+  if (!hasPermission(role, module, 'view')) return false;
+  return override(role, module, 'view') === true || AUTO_MENU.has(module) || (ROLE_MENU[role] || []).includes(module);
 };
 
 /** Resolved access map for one role, sent to the browser by /auth/me. */
 export const accessFor = (role) =>
   Object.fromEntries(
-    Object.keys(PERMISSIONS).map((m) => [m, { view: hasPermission(role, m, 'view'), edit: hasPermission(role, m, 'edit'), menu: inMenu(role, m) }]),
+    Object.keys(PERMISSIONS).map((m) => [m, { ...Object.fromEntries(ACTIONS.map((a) => [a, hasPermission(role, m, a)])), menu: inMenu(role, m) }]),
   );

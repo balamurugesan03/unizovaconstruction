@@ -2,7 +2,7 @@ export const PROJECT_TYPES = ['Construction', 'Interior', 'Renovation'];
 export const LEAD_SOURCES = ['Walk-in', 'Referral', 'Website', 'Social Media', 'Advertisement', 'Other'];
 export const LEAD_STATUS = ['New', 'Contacted', 'Site Visit', 'Estimation', 'Quoted', 'Won', 'Lost'];
 export const SITE_VISIT_STATUS = ['Scheduled', 'Completed', 'Cancelled'];
-export const BOQ_STATUS = ['Draft', 'Final'];
+export const BOQ_STATUS = ['Draft', 'Final', 'Submitted', 'Approved', 'Rejected', 'Revised'];
 export const QUOTATION_STATUS = ['Draft', 'Sent', 'Approved', 'Rejected', 'Revised', 'Converted'];
 export const PROJECT_STATUS = ['Planning', 'Ongoing', 'On Hold', 'Completed', 'Cancelled'];
 export const TASK_STATUS = ['To Do', 'In Progress', 'On Hold', 'Done'];
@@ -12,7 +12,7 @@ export const MATERIAL_CATEGORIES = [
   'Laminates', 'Hardware', 'Electrical', 'Plumbing', 'Furniture Materials', 'Lighting', 'Glass', 'Other',
 ];
 export const UNITS = ['Nos', 'Bag', 'Kg', 'Ton', 'Sqft', 'Sqm', 'Rft', 'Cft', 'Cum', 'Ltr', 'Sheet', 'Box', 'Set', 'Load', 'LS'];
-export const STOCK_TXN_TYPES = ['Receipt', 'Consumption', 'Transfer', 'Wastage', 'Return'];
+export const STOCK_TXN_TYPES = ['Receipt', 'Consumption', 'Transfer', 'Wastage', 'Return', 'Damage', 'Purchase Return', 'Adjustment In', 'Adjustment Out'];
 export const MR_STATUS = ['Pending', 'Approved', 'Rejected', 'Ordered'];
 export const RFQ_STATUS = ['Draft', 'Sent', 'Closed'];
 export const PO_STATUS = ['Draft', 'Approved', 'Partially Received', 'Received', 'Cancelled'];
@@ -27,12 +27,12 @@ export const MEASUREMENT_STATUS = ['Draft', 'Verified', 'Billed'];
 export const BILL_TYPES = ['Client', 'Vendor', 'Contractor'];
 export const BILL_STATUS = ['Draft', 'Issued', 'Partially Paid', 'Paid', 'Cancelled'];
 export const PAYMENT_CATEGORIES = [
-  'Client Receipt', 'Client Advance', 'Vendor Payment', 'Contractor Payment', 'Labour Wages', 'Salary', 'Salary Advance',
+  'Client Receipt', 'Client Advance', 'Vendor Payment', 'Contractor Payment', 'Labour Wages', 'Labour Advance', 'Salary', 'Salary Advance',
   'Other Income', 'Other Payment',
 ];
 export const PAYMENT_MODES = ['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card'];
 export const EXPENSE_CATEGORIES = [
-  'Transport', 'Equipment Rent', 'Site Expense', 'Food & Accommodation', 'Utilities', 'Permits & Fees', 'Miscellaneous',
+  'Transport', 'Travel', 'Fuel', 'Labour', 'Machinery', 'Equipment Rent', 'Site Expense', 'Food & Accommodation', 'Utilities', 'Permits & Fees', 'Miscellaneous',
 ];
 export const ROOM_TYPES = [
   'Living Room', 'Master Bedroom', 'Bedroom', 'Kids Bedroom', 'Kitchen', 'Dining', 'Bathroom', 'Pooja Room',
@@ -40,7 +40,9 @@ export const ROOM_TYPES = [
 ];
 export const DESIGN_STATUS = ['Concept', 'In Design', 'Pending Approval', 'Approved', 'Changes Requested'];
 export const DOCUMENT_CATEGORIES = [
-  'Site Photo', 'Before', 'After', 'Drawing', 'Floor Plan', '3D Design', 'Agreement', 'Invoice', 'Receipt', 'Approval', 'Other',
+  'Site Photo', 'Before', 'After', 'Drawing', 'Floor Plan', '3D Design', 'Agreement', 'Invoice', 'Receipt', 'Approval',
+  'Architectural Drawing', 'Structural Drawing', 'Electrical Drawing', 'Plumbing Drawing', 'Contract', 'Work Order', 'Purchase Order',
+  'Certificate', 'Quality Certificate', 'Safety Policy', 'Safety Document', 'Company Document', 'Other',
 ];
 
 export const INCOME_CATEGORIES = ['Client Receipt', 'Client Advance', 'Other Income'];
@@ -61,3 +63,13 @@ export const LEAVE_TYPES = ['Casual Leave', 'Sick Leave', 'Earned Leave', 'Comp 
 export const LEAVE_QUOTA = { 'Casual Leave': 12, 'Sick Leave': 6, 'Earned Leave': 15 };
 export const LEAVE_STATUS = ['Pending', 'Approved', 'Rejected', 'Cancelled'];
 export const PAYROLL_STATUS = ['Draft', 'Approved', 'Paid'];
+
+/* ---------------- Sites, equipment, quality, safety ---------------- */
+export const SITE_STATUS = ['Not Started', 'Active', 'On Hold', 'Completed', 'Handed Over'];
+export const EQUIPMENT_CATEGORIES = ['Earth Moving', 'Concrete', 'Lifting', 'Transport', 'Power Tools', 'Scaffolding', 'Generator', 'Survey', 'Other'];
+export const EQUIPMENT_STATUS = ['Available', 'In Use', 'Maintenance', 'Retired'];
+export const EQUIPMENT_LOG_TYPES = ['Usage', 'Fuel', 'Maintenance', 'Repair', 'Rental'];
+export const INCIDENT_TYPES = ['Accident', 'Incident', 'Near Miss', 'Violation'];
+export const BILL_KINDS = ['Tax Invoice', 'Proforma', 'Running Account', 'Milestone', 'Work Completion', 'Retention Release'];
+/** Modules whose approvals can be configured level by level (Settings → Approval workflow) */
+export const APPROVAL_MODULES = ['purchaseOrders', 'materialRequests', 'expenses', 'boq', 'bills', 'documents', 'dailyReports', 'quality'];

@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { autoCode, opts, ref } from './plugins.js';
+import { autoCode, approvable, master, opts, ref } from './plugins.js';
 import { round2 } from '../utils/helpers.js';
 import {
-  PROJECT_TYPES, LEAD_SOURCES, LEAD_STATUS, SITE_VISIT_STATUS, BOQ_STATUS, QUOTATION_STATUS, UNITS,
+  PROJECT_TYPES, LEAD_SOURCES, LEAD_STATUS, SITE_VISIT_STATUS, BOQ_STATUS, QUOTATION_STATUS,
 } from '../config/constants.js';
 
 /* ---------------- Lead ---------------- */
@@ -38,6 +38,8 @@ const clientSchema = new mongoose.Schema(
     company: String,
     address: String,
     city: String,
+    clientType: { type: String, enum: ['Individual', 'Company'], default: 'Individual' },
+    contactPerson: String,
     gstin: String,
     lead: ref('Lead'),
     notes: String,
@@ -71,12 +73,16 @@ const boqItemSchema = new mongoose.Schema({
   area: String,
   category: String,
   description: { type: String, required: true },
-  unit: { type: String, enum: UNITS, default: 'Sqft' },
+  unit: master('Sqft'),
   quantity: { type: Number, default: 0 },
   materialRate: { type: Number, default: 0 },
   labourRate: { type: Number, default: 0 },
+  equipmentRate: { type: Number, default: 0 },
+  subcontractRate: { type: Number, default: 0 },
   materialAmount: Number,
   labourAmount: Number,
+  equipmentAmount: Number,
+  subcontractAmount: Number,
   amount: Number,
 });
 
@@ -91,8 +97,15 @@ const boqSchema = new mongoose.Schema(
     items: [boqItemSchema],
     otherExpenses: { type: Number, default: 0 },
     profitMargin: { type: Number, default: 15 },
+    gstPercent: { type: Number, default: 0, min: 0 },
+    gstAmount: Number,
+    grandTotal: Number,
+    baseCode: String,
+    version: { type: Number, default: 1 },
     materialTotal: Number,
     labourTotal: Number,
+    equipmentTotal: Number,
+    subcontractTotal: Number,
     costTotal: Number,
     profitAmount: Number,
     total: Number,
@@ -104,27 +117,41 @@ const boqSchema = new mongoose.Schema(
 boqSchema.pre('save', function () {
   let mat = 0;
   let lab = 0;
+  let eqp = 0;
+  let sub = 0;
   for (const it of this.items) {
+    it.equipmentAmount = round2(it.quantity * (it.equipmentRate || 0));
+    it.subcontractAmount = round2(it.quantity * (it.subcontractRate || 0));
+    eqp += it.equipmentAmount;
+    sub += it.subcontractAmount;
     it.materialAmount = round2(it.quantity * it.materialRate);
     it.labourAmount = round2(it.quantity * it.labourRate);
-    it.amount = round2(it.materialAmount + it.labourAmount);
+    it.amount = round2(it.materialAmount + it.labourAmount + it.equipmentAmount + it.subcontractAmount);
     mat += it.materialAmount;
     lab += it.labourAmount;
   }
   this.materialTotal = round2(mat);
   this.labourTotal = round2(lab);
-  this.costTotal = round2(mat + lab + Number(this.otherExpenses || 0));
+  this.equipmentTotal = round2(eqp);
+  this.subcontractTotal = round2(sub);
+  this.costTotal = round2(mat + lab + eqp + sub + Number(this.otherExpenses || 0));
   this.profitAmount = round2((this.costTotal * Number(this.profitMargin || 0)) / 100);
   this.total = round2(this.costTotal + this.profitAmount);
+  this.gstAmount = round2((this.total * Number(this.gstPercent || 0)) / 100);
+  this.grandTotal = round2(this.total + this.gstAmount);
 });
 autoCode(boqSchema, 'BOQ');
+boqSchema.pre('save', function () {
+  if (!this.baseCode) this.baseCode = this.code;
+});
+approvable(boqSchema, ['costTotal']);
 export const Boq = mongoose.model('Boq', boqSchema);
 
 /* ---------------- Quotation ---------------- */
 const quoteItemSchema = new mongoose.Schema({
   area: String,
   description: { type: String, required: true },
-  unit: { type: String, enum: UNITS, default: 'Sqft' },
+  unit: master('Sqft'),
   quantity: { type: Number, default: 0 },
   rate: { type: Number, default: 0 },
   amount: Number,
@@ -179,3 +206,18 @@ quotationSchema.pre('save', function () {
   if (!this.baseCode) this.baseCode = this.code;
 });
 export const Quotation = mongoose.model('Quotation', quotationSchema);
+
+/* ---------------- Work item master (standard rates for BOQ) ---------------- */
+const workItemSchema = new mongoose.Schema(
+  {
+    description: { type: String, required: true, trim: true }, category: String, unit: master('Sqft'),
+    materialRate: { type: Number, default: 0 }, labourRate: { type: Number, default: 0 }, equipmentRate: { type: Number, default: 0 }, subcontractRate: { type: Number, default: 0 },
+    active: { type: Boolean, default: true },
+  },
+  opts,
+);
+workItemSchema.virtual('name').get(function () {
+  return this.description;
+});
+autoCode(workItemSchema, 'WI');
+export const WorkItem = mongoose.model('WorkItem', workItemSchema);

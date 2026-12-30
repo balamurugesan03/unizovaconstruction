@@ -3,7 +3,7 @@ import { Plus, Trash2, Upload, FileText, X, Loader2 } from 'lucide-react';
 import RefSelect from './RefSelect';
 import { Input, Select, Textarea, Field } from '../ui';
 import { uploadFiles, toastError } from '../../lib/api';
-import { cn, isImage, money } from '../../lib/format';
+import { cn, currencySymbol, isImage, money } from '../../lib/format';
 
 /** Renders one input control for a field definition */
 export function Control({ field, value, onChange, values, initial }) {
@@ -37,6 +37,16 @@ export function Control({ field, value, onChange, values, initial }) {
           {field.checkboxLabel || 'Yes'}
         </label>
       );
+    case 'checks':
+      return (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {field.options.map((o) => (
+            <label key={o} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-brand-600" checked={(value || []).includes(o)} onChange={(e) => onChange(e.target.checked ? [...(value || []), o] : value.filter((x) => x !== o))} />{o}
+            </label>
+          ))}
+        </div>
+      );
     case 'files':
       return <FilesInput value={value || []} onChange={onChange} />;
     case 'file':
@@ -46,7 +56,7 @@ export function Control({ field, value, onChange, values, initial }) {
     case 'percent':
       return (
         <div className="relative">
-          {field.type === 'currency' && <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-slate-400">₹</span>}
+          {field.type === 'currency' && <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-slate-400">{currencySymbol()}</span>}
           <Input type="number" step="any" min={field.min} max={field.max} className={cn(field.type === 'currency' && 'pl-7', field.type === 'percent' && 'pr-8')}
             value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} {...common} />
           {field.type === 'percent' && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-slate-400">%</span>}

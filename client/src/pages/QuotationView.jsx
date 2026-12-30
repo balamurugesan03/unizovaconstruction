@@ -10,6 +10,7 @@ import { Button, PageHeader, PageLoader, Drawer, Modal, Field, Input, Card, Card
 import PrintDocument, { PartyBlock } from '../components/data/PrintDocument';
 import ResourceForm from '../components/data/ResourceForm';
 import RefSelect from '../components/data/RefSelect';
+import { ShareButton } from '../components/data/Share';
 import { quotations, REF } from '../config/resources';
 import { fmtDate, money, dateInput, cn } from '../lib/format';
 
@@ -64,6 +65,8 @@ export default function QuotationView() {
         actions={
           <>
             <Button variant="secondary" icon={Printer} onClick={() => window.print()}>Print / PDF</Button>
+            <ShareButton phone={q.client?.phone} email={q.client?.email} subject={`Quotation ${q.code} - ${q.title}`}
+              text={`Dear ${q.client?.name},\n\nPlease find our quotation ${q.code} v${q.version} for ${q.title}.\nAmount: ${money(q.grandTotal, true)} (incl. GST)\nValid until: ${fmtDate(q.validUntil)}`} />
             {canEdit && ['Draft', 'Rejected', 'Sent'].includes(q.status) && <Button variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>Edit</Button>}
             {canEdit && !['Converted', 'Revised'].includes(q.status) && <Button variant="secondary" icon={Copy} onClick={() => run(`/quotations/${id}/revise`, null, 'New version created', (r) => nav(`/quotations/${r._id}`))}>New version</Button>}
             {canEdit && ['Draft', 'Rejected'].includes(q.status) && <Button icon={Send} onClick={() => run(`/quotations/${id}/send`, null, 'Marked as sent to client')}>Send to client</Button>}
@@ -82,6 +85,7 @@ export default function QuotationView() {
       <div className="grid gap-6 xl:grid-cols-[1fr_280px]">
         <PrintDocument
           docTitle="Quotation"
+          notes={q.terms}
           code={`${q.code} · v${q.version}`}
           status={q.status}
           partyLabel="Quotation for"
@@ -93,7 +97,7 @@ export default function QuotationView() {
             q.siteAddress && { label: 'Site', value: q.siteAddress },
           ]}
           columns={[
-            { key: 'description', label: 'Description', render: (it) => <><p className="font-medium">{it.description}</p>{it.area && <p className="text-xs text-slate-500">{it.area}</p>}</> },
+            { key: 'description', label: 'Description', text: (it) => [it.description, it.area].filter(Boolean).join(' - '), render: (it) => <><p className="font-medium">{it.description}</p>{it.area && <p className="text-xs text-slate-500">{it.area}</p>}</> },
             { key: 'unit', label: 'Unit' },
             { key: 'quantity', label: 'Qty', num: true },
             { key: 'rate', label: 'Rate', num: true, money: true },

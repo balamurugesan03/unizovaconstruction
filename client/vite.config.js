@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => ({
     proxy: {
       '/api': API,
       '/uploads': API,
+      '/socket.io': { target: API, ws: true },
     },
   },
   build: {

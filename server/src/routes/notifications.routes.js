@@ -4,9 +4,10 @@ import { visibleProjectIds } from '../services/scope.js';
 import { stockLevels } from '../services/stock.js';
 import {
   Task, Bill, Material, Project, Quotation, Room, MaterialRequest, PurchaseOrder, Lead, Measurement, Activity, Ticket, Employee, Leave,
-  Payroll,
+  Payroll, Notification, Equipment, Milestone, SiteIssue, Ncr,
 } from '../models/index.js';
-import { startOfDay, addDays, endOfDay } from '../utils/helpers.js';
+import { pendingApprovals } from './admin.routes.js';
+import { startOfDay, addDays, endOfDay, isValidId } from '../utils/helpers.js';
 
 const router = express.Router();
 const money = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -226,10 +227,43 @@ router.get('/notifications', async (req, res) => {
     );
   }
 
+  if (can('equipment')) {
+    jobs.push(Equipment.find({ status: { $ne: 'Retired' }, $or: [{ nextServiceDate: { $lte: addDays(today, 7) } }, { insuranceExpiry: { $lte: addDays(today, 15) } }] }).lean()
+      .then((rows) => rows.forEach((e) => {
+        const service = e.nextServiceDate && e.nextServiceDate <= addDays(today, 7);
+        const date = service ? e.nextServiceDate : e.insuranceExpiry;
+        push({ type: 'equipment', ref: e._id, severity: date < today ? 'high' : 'medium', category: 'Equipment', title: `${service ? 'Service due' : 'Insurance expiring'}: ${e.name}`, message: e.code, date, link: '/equipment' });
+      })));
+  }
+  if (can('milestones')) {
+    jobs.push(Milestone.find({ ...pf, status: 'Pending', dueDate: { $lte: addDays(today, 7) } }).populate('project', 'name code').lean()
+      .then((rows) => rows.forEach((m) => push({ type: 'milestone', ref: m._id, severity: m.dueDate < today ? 'high' : 'low', category: 'Milestone', title: `${m.dueDate < today ? 'Missed' : 'Upcoming'} milestone: ${m.title}`, message: m.project?.name, date: m.dueDate, link: `/planning?project=${m.project?._id}` }))));
+  }
+  // Issues and NCRs assigned to me and past their date
+  for (const [mod, Model, link, category] of [['siteRecords', SiteIssue, '/sites/issues', 'Site issue'], ['quality', Ncr, '/quality/ncr', 'Quality']]) {
+    if (!can(mod)) continue;
+    jobs.push(Model.find({ assignedTo: u._id, status: { $nin: ['Resolved', 'Closed'] }, dueDate: { $lt: today } }).lean()
+      .then((rows) => rows.forEach((x) => push({ type: mod, ref: x._id, severity: 'high', category, title: `Overdue: ${x.title}`, message: x.code, date: x.dueDate, link }))));
+  }
+  if (can('approvals')) {
+    // Purchase orders and material requests already have their own reminders above
+    jobs.push(pendingApprovals(u).then((rows) => rows.filter((a) => !['purchaseOrders', 'materialRequests'].includes(a.module)).slice(0, 30)
+      .forEach((a) => push({ type: 'approval', ref: a._id, severity: 'medium', category: 'Approval pending', title: `${a.label} ${a.code || ''}`.trim(), message: a.title, date: a.createdAt, link: '/approvals' }))));
+  }
+  // Messages sent to this user (assignments, approvals, notices). Read ones drop off the list.
+  jobs.push(Notification.find({ user: u._id, readAt: null }).sort('-createdAt').limit(50).lean()
+    .then((rows) => rows.forEach((n) => push({ type: 'note', ref: n._id, severity: n.severity, category: n.category, title: n.title, message: n.message, date: n.createdAt, link: n.link || '/notifications', readable: true }))));
+
   await Promise.all(jobs);
   const rank = { high: 0, medium: 1, low: 2 };
   out.sort((a, b) => rank[a.severity] - rank[b.severity] || new Date(a.date) - new Date(b.date));
   res.json({ items: out, total: out.length });
+});
+
+router.post('/notifications/read', async (req, res) => {
+  const ids = (req.body?.ids || []).map((x) => String(x).replace(/^note-/, '')).filter(isValidId);
+  await Notification.updateMany({ user: req.user._id, readAt: null, ...(req.body?.all ? {} : { _id: { $in: ids } }) }, { readAt: new Date() });
+  res.json({ message: 'Done' });
 });
 
 export default router;

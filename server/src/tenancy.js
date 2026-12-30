@@ -9,7 +9,9 @@ import mongoose from 'mongoose';
 const store = new AsyncLocalStorage();
 
 export const currentTenant = () => store.getStore()?.tenant;
-export const runAsTenant = (tenant, fn) => store.run({ tenant: new mongoose.Types.ObjectId(String(tenant)) }, fn);
+export const runAsTenant = (tenant, fn, extra = {}) => store.run({ ...extra, tenant: new mongoose.Types.ObjectId(String(tenant)) }, fn);
+/** Role permission overrides of the logged-in user: { role, modules: { bills: { view: true, … } } } */
+export const currentPerms = () => store.getStore()?.perms;
 
 const QUERY_OPS = [
   'find', 'findOne', 'countDocuments', 'distinct',

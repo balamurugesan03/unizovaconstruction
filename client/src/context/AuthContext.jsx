@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { applyTheme } from '../lib/brand';
+import { applyMasters } from '../lib/constants';
+import { setCurrency } from '../lib/format';
 
 const AuthContext = createContext(null);
 
@@ -18,6 +20,11 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await api.get('/auth/me');
       applyTheme(data.company?.themeColor);
+      // Company choices: extra list values, departments, default taxes and currency
+      const quiet = (url, params) => api.get(url, { params }).then((r) => r.data).catch(() => null);
+      const [set, deps] = await Promise.all([quiet('/settings'), data.access?.company?.view ? quiet('/departments', { active: true, limit: 500 }) : null]);
+      applyMasters(set, deps?.items?.map((d) => d.name));
+      setCurrency(set?.currency);
       setState({ user: data.user, access: data.access || {}, company: data.company || null, loading: false });
     } catch {
       sessionStorage.removeItem('token');
@@ -57,7 +64,7 @@ export function AuthProvider({ children }) {
     const role = state.user?.role;
     const isSuperAdmin = role === 'Super Admin';
     const isAdmin = isSuperAdmin || role === 'Admin';
-    // action: 'view' / 'edit' = data access, 'menu' = module shown in sidebar, search and as a page.
+    // action: view / create / edit / delete / approve / export / print = data access, 'menu' = module shown in sidebar, search and as a page.
     // The server resolves every role (Super Admin included) into the `access` map.
     const can = (module, action = 'view') => {
       if (!role) return false;

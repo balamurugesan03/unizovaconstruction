@@ -21,6 +21,9 @@ curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt in
 sudo npm i -g pm2
 ```
 MongoDB: install MongoDB 7/8 on the server, or use a **MongoDB Atlas** connection string.
+Recommended: run it as a replica set (Atlas already is one). Goods receipt, billing, settlements and similar steps then save
+completely or not at all. On a single server: add `replication: { replSetName: rs0 }` to `mongod.conf`, restart, run
+`rs.initiate()` once in `mongosh` and use `MONGO_URI=mongodb://127.0.0.1:27017/<db>?replicaSet=rs0`. Without it the app works the same, without that protection.
 
 DNS: `unizova.com` and `www.unizova.com` A-records must point to this server's IP.
 
@@ -63,7 +66,8 @@ sudo ln -s /etc/nginx/sites-available/unizova.com /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d unizova.com -d www.unizova.com           # HTTPS
 ```
-If an `unizova.com` server block already exists, paste only the two `location` blocks into it.
+If an `unizova.com` server block already exists, paste only the `location` blocks into it. The `socket.io` block is needed for
+live updates and chat; the `data/restore` block allows large backup files. **After an update from an older version, copy these two new blocks too.**
 
 Open **https://unizova.com/construction/**
 

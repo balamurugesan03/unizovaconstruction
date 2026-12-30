@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, ListChecks, Wallet, PackageX, Flag, FileCheck2, ShoppingCart, PhoneCall, Ruler, Sofa, ChevronRight } from 'lucide-react';
-import { useApi } from '../lib/hooks';
-import { Card, PageHeader, PageLoader, EmptyState, Badge } from '../components/ui';
+import { Bell, BadgeCheck, CheckCheck, MapPin, Tractor, ListChecks, Wallet, PackageX, Flag, FileCheck2, ShoppingCart, PhoneCall, Ruler, Sofa, ChevronRight } from 'lucide-react';
+import { useApi, useAction } from '../lib/hooks';
+import { Button, Card, PageHeader, PageLoader, EmptyState, Badge } from '../components/ui';
 import { fmtDate, cn } from '../lib/format';
 
-const ICON = { task: ListChecks, bill: Wallet, stock: PackageX, deadline: Flag, quote: FileCheck2, design: Sofa, mr: ShoppingCart, po: ShoppingCart, lead: PhoneCall, mb: Ruler };
+const ICON = { task: ListChecks, bill: Wallet, stock: PackageX, deadline: Flag, quote: FileCheck2, design: Sofa, mr: ShoppingCart, po: ShoppingCart, lead: PhoneCall, mb: Ruler, equipment: Tractor, milestone: Flag, siteRecords: MapPin, quality: BadgeCheck, approval: CheckCheck };
 const SEV = { high: 'border-l-red-500', medium: 'border-l-amber-400', low: 'border-l-slate-300 dark:border-l-slate-600' };
 const SEV_ICON = { high: 'bg-red-50 text-red-600 dark:bg-red-500/10', medium: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10', low: 'bg-slate-100 text-slate-500 dark:bg-slate-800' };
 
 export default function Notifications() {
   const { data, isLoading } = useApi('/notifications');
   const [cat, setCat] = useState('All');
+  const action = useAction();
+  const read = (body, success) => action.mutate({ url: '/notifications/read', body, success });
   if (isLoading) return <PageLoader />;
   const items = data?.items || [];
   const cats = ['All', ...new Set(items.map((i) => i.category))];
@@ -19,7 +21,8 @@ export default function Notifications() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Notifications & Follow-ups" description="Live alerts generated from your data — task reminders, payment dues, material shortage, deadlines, pending approvals and follow-ups." />
+      <PageHeader title="Notifications & Follow-ups" description="Live alerts generated from your data — task reminders, payment dues, material shortage, deadlines, pending approvals and follow-ups."
+        actions={items.some((i) => i.readable) && <Button variant="secondary" icon={CheckCheck} loading={action.isPending} onClick={() => read({ all: true }, 'Marked as read')}>Mark messages as read</Button>} />
       <div className="mb-4 flex flex-wrap gap-2">
         {cats.map((c) => {
           const n = c === 'All' ? items.length : items.filter((i) => i.category === c).length;
@@ -35,7 +38,7 @@ export default function Notifications() {
           {shown.map((n) => {
             const Icon = ICON[n.type] || Bell;
             return (
-              <Link key={n.id} to={n.link}>
+              <Link key={n.id} to={n.link} onClick={() => n.readable && read({ ids: [n.id] }, false)}>
                 <Card className={cn('flex items-center gap-4 border-l-4 p-4 transition hover:shadow-md', SEV[n.severity])}>
                   <div className={cn('rounded-lg p-2', SEV_ICON[n.severity])}><Icon className="size-5" /></div>
                   <div className="min-w-0 flex-1">

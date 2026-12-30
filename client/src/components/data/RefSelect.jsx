@@ -36,7 +36,7 @@ export default function RefSelect({ endpoint, params, value, onChange, labelOf =
   const { data, isFetching } = useQuery({
     queryKey: [endpoint, { ...params, q: lookup ? undefined : dq, limit: lookup ? 500 : 30, _sel: 1 }],
     queryFn: () => get(endpoint, { ...params, q: lookup ? undefined : dq || undefined, limit: lookup ? 500 : 30 }),
-    enabled: open || (lookup && !!value),
+    enabled: open || !!(lookup && value),
     staleTime: 30_000,
   });
   let options = data?.items || [];

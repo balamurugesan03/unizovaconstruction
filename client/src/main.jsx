@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider } from './context/AuthContext';
 import { ConfirmProvider } from './components/ui';
+import { DialogProvider } from './components/data/Dialogs';
 import App from './App';
 import { registerPWA } from './lib/pwa';
 import './index.css';
@@ -23,7 +24,9 @@ createRoot(document.getElementById('root')).render(
       <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
         <AuthProvider>
           <ConfirmProvider>
-            <App />
+            <DialogProvider>
+              <App />
+            </DialogProvider>
             <Toaster richColors closeButton position="top-right" toastOptions={{ className: 'font-sans' }} />
           </ConfirmProvider>
         </AuthProvider>

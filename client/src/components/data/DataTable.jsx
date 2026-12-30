@@ -1,4 +1,4 @@
-import { MoreHorizontal, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MoreHorizontal, ChevronLeft, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { Menu, StatusBadge, Progress, EmptyState, Button } from '../ui';
 import { cn, fmtDate, get, money, number } from '../../lib/format';
 
@@ -20,14 +20,31 @@ export function renderCell(col, row) {
 
 const isNumeric = (c) => ['currency', 'number', 'percent'].includes(c.type) || c.align === 'right';
 
-export default function DataTable({ columns, rows, loading, onRowClick, actions, empty, page, pages, total, onPage, footer }) {
+// Stored, single-value columns can be sorted by the server; linked records and calculated cells cannot
+const PLAIN = ['code', 'date', 'currency', 'number', 'percent', 'status', 'progress'];
+const NAMED = ['name', 'title', 'category', 'dueDate', 'followUpDate', 'balance', 'amount', 'nextFollowUp', 'month'];
+const canSort = (c) => c.sort ?? (!c.key.includes('.') && (PLAIN.includes(c.type) || !c.render || NAMED.includes(c.key)));
+
+function HeadCell({ c, sort, onSort }) {
+  if (!onSort || !canSort(c)) return c.label;
+  const dir = sort === c.key ? 1 : sort === `-${c.key}` ? -1 : 0;
+  const Icon = dir === 1 ? ArrowUp : dir === -1 ? ArrowDown : ArrowUpDown;
+  return (
+    <button type="button" className="group/th inline-flex items-center gap-1 uppercase hover:text-slate-800 dark:hover:text-slate-200" title={`Sort by ${c.label}`}
+      onClick={() => onSort(dir === 0 ? c.key : dir === 1 ? `-${c.key}` : '')}>
+      {c.label}<Icon className={cn('size-3', dir ? 'text-brand-600' : 'opacity-0 group-hover/th:opacity-60')} />
+    </button>
+  );
+}
+
+export default function DataTable({ columns, rows, loading, onRowClick, actions, empty, page, pages, total, onPage, footer, sort, onSort }) {
   return (
     <div>
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead className="border-b border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-800/30">
             <tr>
-              {columns.map((c) => <th key={c.key} className={cn('th', isNumeric(c) && 'text-right', c.className)}>{c.label}</th>)}
+              {columns.map((c) => <th key={c.key} className={cn('th', isNumeric(c) && 'text-right', c.className)} aria-sort={sort === c.key ? 'ascending' : sort === `-${c.key}` ? 'descending' : undefined}><HeadCell c={c} sort={sort} onSort={onSort} /></th>)}
               {actions && <th className="th w-12" />}
             </tr>
           </thead>
